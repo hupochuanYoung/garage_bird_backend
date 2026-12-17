@@ -1,22 +1,21 @@
 package com.tothemoon.entity;
 
-import com.tothemoon.enums.*;
+import com.tothemoon.enums.ItemUnit;
+import com.tothemoon.enums.PricingType;
+import com.tothemoon.enums.ServiceCategory;
+import com.tothemoon.enums.ServiceOrigin;
 import jakarta.persistence.*;
-import java.math.BigDecimal;
-import java.time.Instant;
-import java.time.LocalDate;
-import java.time.LocalTime;
-import java.util.HashMap;
-import java.util.Map;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
 import org.hibernate.annotations.CreationTimestamp;
-import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.annotations.UpdateTimestamp;
-import org.hibernate.type.SqlTypes;
 
-/** Maps table `garage_service`. Foreign keys are scalar ids; tenant integrity is enforced by composite FKs in the migration. */
+import java.time.Instant;
+
+/**
+ * Maps table `garage_service`. Foreign keys are scalar ids; tenant integrity is enforced by composite FKs in the migration.
+ */
 @Getter
 @Setter
 @NoArgsConstructor

@@ -1,21 +1,13 @@
 package com.tothemoon.repository;
 
-import com.tothemoon.entity.*;
-import com.tothemoon.enums.*;
-import jakarta.persistence.LockModeType;
-import java.time.Instant;
-import java.time.LocalDate;
-import java.util.Collection;
-import java.util.List;
-import java.util.Optional;
+import com.tothemoon.entity.VehicleEntity;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
-import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
-import org.springframework.data.jpa.repository.QueryHints;
 import org.springframework.data.repository.Repository;
 import org.springframework.data.repository.query.Param;
-import jakarta.persistence.QueryHint;
+
+import java.util.Optional;
 
 /**
  * Tenant-scoped repository. Extends the bare Repository marker (not JpaRepository) so that
@@ -36,9 +28,9 @@ public interface VehicleRepository extends Repository<VehicleEntity, Long> {
   Optional<VehicleEntity> findByGarageIdAndVin(Long garageId, String vin);
 
   @Query("select v from VehicleEntity v where v.garageId = :garageId"
-      + " and (:q is null or v.regNumberNormalized like concat('%', cast(:q as string), '%')"
-      + " or v.vin like concat('%', cast(:q as string), '%')"
-      + " or lower(v.make) like lower(concat('%', cast(:q as string), '%'))"
-      + " or lower(v.model) like lower(concat('%', cast(:q as string), '%')))")
+    + " and (:q is null or v.regNumberNormalized like concat('%', cast(:q as string), '%')"
+    + " or v.vin like concat('%', cast(:q as string), '%')"
+    + " or lower(v.make) like lower(concat('%', cast(:q as string), '%'))"
+    + " or lower(v.model) like lower(concat('%', cast(:q as string), '%')))")
   Page<VehicleEntity> search(@Param("garageId") Long garageId, @Param("q") String q, Pageable pageable);
 }

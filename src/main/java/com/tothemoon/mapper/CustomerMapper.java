@@ -1,43 +1,25 @@
 package com.tothemoon.mapper;
 
-import com.tothemoon.dto.*;
+import com.tothemoon.dto.customer.CustomerDTO;
+import com.tothemoon.dto.customer.CustomerInputDTO;
+import com.tothemoon.dto.vehicle.CustomerVehicleDTO;
 import com.tothemoon.entity.CustomerEntity;
 import com.tothemoon.entity.CustomerVehicleEntity;
 import com.tothemoon.util.TextUtils;
+import org.springframework.stereotype.Component;
+
 import java.time.Instant;
 import java.util.LinkedHashMap;
-import java.util.List;
 import java.util.Map;
-import org.springframework.stereotype.Component;
 
 @Component
 public class CustomerMapper {
-
-  public CustomerSummaryDTO toSummary(CustomerEntity c) {
-    return new CustomerSummaryDTO(
-        c.getId(), c.getName(), c.getPhone(), c.getEmail(), c.getPreferredContact());
-  }
-
-  public CustomerDetailDTO toDetail(CustomerEntity c, List<VehicleSummaryDTO> vehicles) {
-    return new CustomerDetailDTO(
-        c.getId(),
-        c.getName(),
-        c.getPhone(),
-        c.getEmail(),
-        c.getPreferredContact(),
-        c.getServiceSmsEnabled(),
-        c.getInternalNote(),
-        vehicles);
+  public CustomerDTO toDto(CustomerEntity c, boolean detail) {
+    return new CustomerDTO(c.getId(), c.getName(), c.getPhone(), c.getEmail(), detail ? c.getInternalNote() : null, c.getPreferredContact(), c.getArchivedAt());
   }
 
   public CustomerVehicleDTO toLinkDto(CustomerVehicleEntity l) {
-    return new CustomerVehicleDTO(
-        l.getId(),
-        l.getCustomerId(),
-        l.getVehicleId(),
-        l.getRelationship(),
-        l.getNctReminderEnabled(),
-        l.getServiceReminderEnabled());
+    return new CustomerVehicleDTO(l.getCustomerId(), l.getVehicleId(), l.getRelationship());
   }
 
   public CustomerEntity fromCreate(Long garageId, CustomerInputDTO in) {
@@ -47,22 +29,23 @@ public class CustomerMapper {
     c.setPhone(TextUtils.trimToNull(in.phone()));
     c.setEmail(TextUtils.trimToNull(in.email()));
     c.setPreferredContact(in.preferredContact());
-    if (in.serviceSmsEnabled() != null) c.setServiceSmsEnabled(in.serviceSmsEnabled());
     c.setInternalNote(TextUtils.trimToNull(in.internalNote()));
     return c;
   }
 
-  /** Marketing consent fields are intentionally not touched here; they need a dedicated audited operation. */
   public void applyUpdate(CustomerEntity c, CustomerInputDTO in) {
     c.setName(TextUtils.trimToNull(in.name()));
     c.setPhone(TextUtils.trimToNull(in.phone()));
     c.setEmail(TextUtils.trimToNull(in.email()));
     c.setPreferredContact(in.preferredContact());
-    if (in.serviceSmsEnabled() != null) c.setServiceSmsEnabled(in.serviceSmsEnabled());
     c.setInternalNote(TextUtils.trimToNull(in.internalNote()));
+    if (Boolean.TRUE.equals(in.archived()) && c.getArchivedAt() == null) c.setArchivedAt(Instant.now());
+    if (Boolean.FALSE.equals(in.archived())) c.setArchivedAt(null);
   }
 
-  /** Job-time contact snapshot (spec section 8). Excludes internal notes and marketing consent. */
+  /**
+   * Job-time contact snapshot (spec section 8). Excludes internal notes.
+   */
   public Map<String, Object> toSnapshotJson(CustomerEntity c, Instant snapshotAt) {
     Map<String, Object> m = new LinkedHashMap<>();
     m.put("schema_version", 1);

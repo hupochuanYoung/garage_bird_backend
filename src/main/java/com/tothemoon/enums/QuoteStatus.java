@@ -2,7 +2,7 @@ package com.tothemoon.enums;
 
 public enum QuoteStatus {
   DRAFT,
-  SENT,
+  PUBLISHED,
   ACCEPTED,
   DECLINED,
   EXPIRED,

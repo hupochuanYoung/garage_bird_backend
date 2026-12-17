@@ -1,20 +1,19 @@
 package com.tothemoon.mapper;
 
-import com.tothemoon.dto.RequestDetailDTO;
-import com.tothemoon.dto.RequestItemDTO;
-import com.tothemoon.dto.RequestItemInputDTO;
-import com.tothemoon.dto.QuoteSummaryDTO;
+import com.tothemoon.dto.request.RequestDTO;
+import com.tothemoon.dto.request.RequestInputDTO.RequestItemDTO;
+import com.tothemoon.entity.QuoteEntity;
 import com.tothemoon.entity.RequestEntity;
 import com.tothemoon.entity.RequestItemEntity;
 import com.tothemoon.enums.QuoteStatus;
 import com.tothemoon.enums.RequestStatus;
 import com.tothemoon.util.TextUtils;
-import java.util.List;
 import org.springframework.stereotype.Component;
+
+import java.util.List;
 
 @Component
 public class RequestMapper {
-
   private final SnapshotMapper snapshots;
 
   public RequestMapper(SnapshotMapper snapshots) {
@@ -22,53 +21,25 @@ public class RequestMapper {
   }
 
   public RequestItemDTO toItemDto(RequestItemEntity i) {
-    return new RequestItemDTO(
-        i.getId(), i.getServiceId(), i.getDescription(), i.getQuantityHundredths(), i.getNote());
+    return new RequestItemDTO(i.getServiceId(), i.getDescription(), i.getNote(), i.getQuantityHundredths());
   }
 
   public RequestItemEntity fromItemInput(
-      Long garageId, Long requestId, RequestItemInputDTO in, String resolvedDescription, int sortOrder) {
+    Long garageId, Long requestId, RequestItemDTO in, String resolvedDescription, int sortOrder) {
     RequestItemEntity i = new RequestItemEntity();
     i.setGarageId(garageId);
     i.setRequestId(requestId);
     i.setServiceId(in.serviceId());
     // description is a snapshot: the service layer resolves it from the catalog for catalog items
     i.setDescription(resolvedDescription);
-    i.setQuantityHundredths(in.quantityHundredths());
+    i.setQuantityHundredths(in.quantityHundredths() == null ? 100 : in.quantityHundredths());
     i.setNote(TextUtils.trimToNull(in.note()));
     i.setSortOrder(sortOrder);
     return i;
   }
 
-  /** Staff detail view; `items` and `quotes` are supplied by the service (no lazy graphs here). */
-  public RequestDetailDTO toDetail(
-      RequestEntity r, List<RequestItemEntity> items, List<QuoteSummaryDTO> quotes, boolean hasJob) {
-    return new RequestDetailDTO(
-        r.getId(),
-        r.getRequestNumber(),
-        r.getType(),
-        r.getStatus(),
-        displayStatus(r, quotes, hasJob),
-        r.getSource(),
-        r.getCustomerId(),
-        r.getVehicleId(),
-        snapshots.toCustomerDto(r.getCustomerSnapshotJson()),
-        snapshots.toVehicleDto(r.getVehicleSnapshotJson()),
-        items.stream().map(this::toItemDto).toList(),
-        r.getPreferredDate(),
-        r.getPreferredBucket(),
-        r.getCustomerNote(),
-        r.getInternalNote(),
-        quotes,
-        r.getCreatedAt());
-  }
-
-  /** AWAITING_BOOKING is derived (accepted quote and no job), never persisted. */
-  public String displayStatus(RequestEntity r, List<QuoteSummaryDTO> quotes, boolean hasJob) {
-    boolean accepted = quotes.stream().anyMatch(q -> q.status() == QuoteStatus.ACCEPTED);
-    if (r.getStatus() == RequestStatus.AWAITING_CUSTOMER && accepted && !hasJob) {
-      return "AWAITING_BOOKING";
-    }
-    return r.getStatus().name();
+  public RequestDTO toDto(RequestEntity r, List<RequestItemEntity> items, QuoteEntity latest, boolean hasJob, boolean detail) {
+    String displayStatus = r.getStatus() == RequestStatus.AWAITING_CUSTOMER && latest != null && latest.getStatus() == QuoteStatus.ACCEPTED && !hasJob ? "AWAITING_BOOKING" : r.getStatus().name();
+    return new RequestDTO(r.getId(), r.getCustomerId(), r.getVehicleId(), latest == null ? null : latest.getId(), latest == null ? null : latest.getTotalCents(), r.getRequestNumber(), displayStatus, r.getCustomerNote(), detail ? r.getInternalNote() : null, r.getType(), r.getStatus(), r.getSource(), r.getContactChannel(), snapshots.toCustomerDto(r.getCustomerSnapshotJson()), snapshots.toVehicleDto(r.getVehicleSnapshotJson()), detail ? items.stream().map(this::toItemDto).toList() : null, r.getPreferredDate(), r.getPreferredBucket(), latest == null ? null : latest.getStatus(), r.getCreatedAt(), r.getClosedReason());
   }
 }

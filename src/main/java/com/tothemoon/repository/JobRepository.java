@@ -1,21 +1,18 @@
 package com.tothemoon.repository;
 
-import com.tothemoon.entity.*;
-import com.tothemoon.enums.*;
+import com.tothemoon.entity.JobEntity;
+import com.tothemoon.enums.JobStage;
 import jakarta.persistence.LockModeType;
-import java.time.Instant;
-import java.time.LocalDate;
-import java.util.Collection;
-import java.util.List;
-import java.util.Optional;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
-import org.springframework.data.jpa.repository.QueryHints;
 import org.springframework.data.repository.Repository;
 import org.springframework.data.repository.query.Param;
-import jakarta.persistence.QueryHint;
+
+import java.time.LocalDate;
+import java.util.Collection;
+import java.util.Optional;
 
 /**
  * Tenant-scoped repository. Extends the bare Repository marker (not JpaRepository) so that
@@ -45,7 +42,9 @@ public interface JobRepository extends Repository<JobEntity, Long> {
 
   Page<JobEntity> findByGarageIdAndStage(Long garageId, JobStage stage, Pageable pageable);
 
-  /** Confirmed jobs on the day that consume capacity (excludes the given stages, e.g. CANCELLED/NO_SHOW). */
+  /**
+   * Confirmed jobs on the day that consume capacity (excludes the given stages, e.g. CANCELLED/NO_SHOW).
+   */
   @Query("select count(j) from JobEntity j where j.garageId = :garageId and j.scheduledDate = :date and j.stage not in :excluded")
   long countCapacityUsed(@Param("garageId") Long garageId, @Param("date") LocalDate date, @Param("excluded") Collection<JobStage> excluded);
 

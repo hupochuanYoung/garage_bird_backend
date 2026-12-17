@@ -1,77 +1,54 @@
 package com.tothemoon.mapper;
 
-import com.tothemoon.dto.*;
+import com.tothemoon.dto.vehicle.VehicleDTO;
+import com.tothemoon.dto.vehicle.VehicleInputDTO;
 import com.tothemoon.entity.VehicleEntity;
 import com.tothemoon.util.TextUtils;
+import org.springframework.stereotype.Component;
+
 import java.time.Instant;
 import java.util.LinkedHashMap;
-import java.util.List;
 import java.util.Map;
-import org.springframework.stereotype.Component;
 
 @Component
 public class VehicleMapper {
-
-  public VehicleSummaryDTO toSummary(VehicleEntity v) {
-    return new VehicleSummaryDTO(
-        v.getId(),
-        v.getRegNumber(),
-        v.getRegCountry(),
-        v.getMake(),
-        v.getModel(),
-        v.getYear(),
-        v.getVariant(),
-        v.getFuelType(),
-        v.getEngineSizeCc(),
-        v.getTransmission(),
-        v.getColor());
-  }
-
-  public VehicleDetailDTO toDetail(VehicleEntity v, List<CustomerSummaryDTO> linkedCustomers) {
-    return new VehicleDetailDTO(
-        toSummary(v),
-        v.getVin(),
-        v.getLastOdometerValue(),
-        v.getLastOdometerUnit(),
-        v.getNctDueDate(),
-        v.getLastServiceDate(),
-        v.getInternalNote(),
-        linkedCustomers);
+  public VehicleDTO toDto(VehicleEntity v, boolean detail) {
+    return new VehicleDTO(v.getId(), v.getRegNumber(), v.getRegCountry(), v.getVin(), v.getMake(), v.getModel(), v.getVariant(), v.getColor(), detail ? v.getInternalNote() : null, v.getYear(), v.getEngineSizeCc(), v.getLastOdometerValue(), v.getFuelType(), v.getTransmission(), v.getLastOdometerUnit(), v.getNctDueDate(), v.getLastServiceDate());
   }
 
   public VehicleEntity fromCreate(Long garageId, VehicleInputDTO in) {
     VehicleEntity v = new VehicleEntity();
     v.setGarageId(garageId);
     apply(
-        v, in.regNumber(), in.regCountry(), in.vin(), in.make(), in.model(), in.variant(), in.year(),
-        in.fuelType(), in.engineSizeCc(), in.transmission(), in.color(),
-        in.nctDueDate(), in.lastServiceDate(), in.internalNote());
+      v, in.regNumber(), in.regCountry(), in.vin(), in.make(), in.model(), in.variant(), in.year(),
+      in.fuelType(), in.engineSizeCc(), in.transmission(), in.color(),
+      in.nctDueDate(), in.lastServiceDate(), in.internalNote());
     return v;
   }
 
   public void applyUpdate(VehicleEntity v, VehicleInputDTO in) {
     apply(
-        v, in.regNumber(), in.regCountry(), in.vin(), in.make(), in.model(), in.variant(), in.year(),
-        in.fuelType(), in.engineSizeCc(), in.transmission(), in.color(), in.nctDueDate(),
-        in.lastServiceDate(), in.internalNote());
+      v, in.regNumber(), in.regCountry(), in.vin(), in.make(), in.model(), in.variant(), in.year(),
+      in.fuelType(), in.engineSizeCc(), in.transmission(), in.color(), in.nctDueDate(),
+      in.lastServiceDate(), in.internalNote());
   }
 
   private void apply(
-      VehicleEntity v,
-      String regNumber,
-      String regCountry,
-      String vin,
-      String make,
-      String model,
-      String variant,
-      Integer year,
-      com.tothemoon.enums.FuelType fuel,
-      Integer engineCc,
-      com.tothemoon.enums.Transmission transmission,
-      String color,
-      java.time.LocalDate nctDue,
-      java.time.LocalDate lastService,
-      String note) {
+    VehicleEntity v,
+    String regNumber,
+    String regCountry,
+    String vin,
+    String make,
+    String model,
+    String variant,
+    Integer year,
+    com.tothemoon.enums.FuelType fuel,
+    Integer engineCc,
+    com.tothemoon.enums.Transmission transmission,
+    String color,
+    java.time.LocalDate nctDue,
+    java.time.LocalDate lastService,
+    String note) {
     v.setRegNumber(TextUtils.trimToNull(regNumber));
     // normalized value is server generated, never client supplied
     v.setRegNumberNormalized(TextUtils.normalizeReg(regNumber));
@@ -92,7 +69,9 @@ public class VehicleMapper {
     v.setInternalNote(TextUtils.trimToNull(note));
   }
 
-  /** Full vehicle snapshot for JOB.vehicle_snapshot_json (spec section 8). Internal use only. */
+  /**
+   * Full vehicle snapshot for JOB.vehicle_snapshot_json (spec section 8). Internal use only.
+   */
   public Map<String, Object> toSnapshotJson(VehicleEntity v, Instant snapshotAt) {
     Map<String, Object> m = new LinkedHashMap<>();
     m.put("schema_version", 1);

@@ -1,22 +1,18 @@
 package com.tothemoon.entity;
 
-import com.tothemoon.enums.*;
 import jakarta.persistence.*;
-import java.math.BigDecimal;
-import java.time.Instant;
-import java.time.LocalDate;
-import java.time.LocalTime;
-import java.util.HashMap;
-import java.util.Map;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
 import org.hibernate.annotations.CreationTimestamp;
-import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.annotations.UpdateTimestamp;
-import org.hibernate.type.SqlTypes;
 
-/** Maps table `garage`. Foreign keys are scalar ids; tenant integrity is enforced by composite FKs in the migration. */
+import java.math.BigDecimal;
+import java.time.Instant;
+
+/**
+ * Maps table `garage`. Foreign keys are scalar ids; tenant integrity is enforced by composite FKs in the migration.
+ */
 @Getter
 @Setter
 @NoArgsConstructor
@@ -65,18 +61,11 @@ public class GarageEntity {
   @Column(name = "currency", nullable = false, length = 3)
   private String currency = "EUR";
 
-  @Column(name = "sms_sender", length = 64)
-  private String smsSender;
-
   @Column(name = "max_daily_capacity", nullable = false)
   private Integer maxDailyCapacity = 6;
 
   @Column(name = "lead_time_hours", nullable = false)
   private Integer leadTimeHours = 2;
-
-  @JdbcTypeCode(SqlTypes.JSON)
-  @Column(name = "notification_settings_json", nullable = false, columnDefinition = "jsonb")
-  private Map<String, Object> notificationSettingsJson = new HashMap<>();
 
   @Column(name = "is_active", nullable = false)
   private Boolean active = true;

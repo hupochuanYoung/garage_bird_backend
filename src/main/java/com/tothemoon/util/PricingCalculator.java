@@ -9,24 +9,26 @@ import java.math.RoundingMode;
  */
 public final class PricingCalculator {
 
-  private PricingCalculator() {}
-
-  public record LineAmounts(long grossCents, long netCents, long vatCents) {}
+  private PricingCalculator() {
+  }
 
   public static long grossCents(long unitPriceCents, int quantityHundredths) {
     return BigDecimal.valueOf(unitPriceCents)
-        .multiply(BigDecimal.valueOf(quantityHundredths))
-        .divide(BigDecimal.valueOf(100), 0, RoundingMode.HALF_UP)
-        .longValueExact();
+      .multiply(BigDecimal.valueOf(quantityHundredths))
+      .divide(BigDecimal.valueOf(100), 0, RoundingMode.HALF_UP)
+      .longValueExact();
   }
 
   public static LineAmounts line(long unitPriceCents, int quantityHundredths, int vatRateBp) {
     long gross = grossCents(unitPriceCents, quantityHundredths);
     long net =
-        BigDecimal.valueOf(gross)
-            .multiply(BigDecimal.valueOf(10000))
-            .divide(BigDecimal.valueOf(10000L + vatRateBp), 0, RoundingMode.HALF_UP)
-            .longValueExact();
+      BigDecimal.valueOf(gross)
+        .multiply(BigDecimal.valueOf(10000))
+        .divide(BigDecimal.valueOf(10000L + vatRateBp), 0, RoundingMode.HALF_UP)
+        .longValueExact();
     return new LineAmounts(gross, net, gross - net);
+  }
+
+  public record LineAmounts(long grossCents, long netCents, long vatCents) {
   }
 }

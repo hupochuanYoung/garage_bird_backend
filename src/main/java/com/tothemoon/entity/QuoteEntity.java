@@ -1,22 +1,19 @@
 package com.tothemoon.entity;
 
-import com.tothemoon.enums.*;
+import com.tothemoon.enums.ContactChannel;
+import com.tothemoon.enums.QuoteStatus;
 import jakarta.persistence.*;
-import java.math.BigDecimal;
-import java.time.Instant;
-import java.time.LocalDate;
-import java.time.LocalTime;
-import java.util.HashMap;
-import java.util.Map;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
 import org.hibernate.annotations.CreationTimestamp;
-import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.annotations.UpdateTimestamp;
-import org.hibernate.type.SqlTypes;
 
-/** Maps table `quote`. Foreign keys are scalar ids; tenant integrity is enforced by composite FKs in the migration. */
+import java.time.Instant;
+
+/**
+ * Maps table `quote`. Foreign keys are scalar ids; tenant integrity is enforced by composite FKs in the migration.
+ */
 @Getter
 @Setter
 @NoArgsConstructor
@@ -63,8 +60,8 @@ public class QuoteEntity {
   @Column(name = "valid_until")
   private Instant validUntil;
 
-  @Column(name = "sent_at")
-  private Instant sentAt;
+  @Column(name = "published_at")
+  private Instant publishedAt;
 
   @Column(name = "accepted_at")
   private Instant acceptedAt;
@@ -77,6 +74,19 @@ public class QuoteEntity {
 
   @Column(name = "public_token_expires_at")
   private Instant publicTokenExpiresAt;
+
+  @Column(name = "decision_actor", length = 128)
+  private String decisionActor;
+
+  @Enumerated(EnumType.STRING)
+  @Column(name = "decision_channel", length = 40)
+  private ContactChannel decisionChannel;
+
+  @Column(name = "decision_note", columnDefinition = "text")
+  private String decisionNote;
+
+  @Column(name = "cancellation_reason", length = 255)
+  private String cancellationReason;
 
   @CreationTimestamp
   @Column(name = "created_at", nullable = false, updatable = false)

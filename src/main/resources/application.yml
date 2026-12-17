@@ -17,3 +17,11 @@ spring:
   flyway:
     enabled: true
     locations: classpath:db/migration
+  jackson:
+    deserialization:
+      fail-on-unknown-properties: true
+  mvc:
+    problemdetails:
+      enabled: true
+garagebird:
+  portal-origin: ${GARAGEBIRD_PORTAL_ORIGIN:}

@@ -1,22 +1,17 @@
 package com.tothemoon.entity;
 
-import com.tothemoon.enums.*;
+import com.tothemoon.enums.VehicleRelationship;
 import jakarta.persistence.*;
-import java.math.BigDecimal;
-import java.time.Instant;
-import java.time.LocalDate;
-import java.time.LocalTime;
-import java.util.HashMap;
-import java.util.Map;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
 import org.hibernate.annotations.CreationTimestamp;
-import org.hibernate.annotations.JdbcTypeCode;
-import org.hibernate.annotations.UpdateTimestamp;
-import org.hibernate.type.SqlTypes;
 
-/** Maps table `customer_vehicle`. Foreign keys are scalar ids; tenant integrity is enforced by composite FKs in the migration. */
+import java.time.Instant;
+
+/**
+ * Maps table `customer_vehicle`. Foreign keys are scalar ids; tenant integrity is enforced by composite FKs in the migration.
+ */
 @Getter
 @Setter
 @NoArgsConstructor
@@ -41,12 +36,6 @@ public class CustomerVehicleEntity {
   @Enumerated(EnumType.STRING)
   @Column(name = "relationship", nullable = false, length = 40)
   private VehicleRelationship relationship = VehicleRelationship.UNKNOWN;
-
-  @Column(name = "nct_reminder_enabled", nullable = false)
-  private Boolean nctReminderEnabled = false;
-
-  @Column(name = "service_reminder_enabled", nullable = false)
-  private Boolean serviceReminderEnabled = false;
 
   @CreationTimestamp
   @Column(name = "created_at", nullable = false, updatable = false)

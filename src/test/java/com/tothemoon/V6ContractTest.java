@@ -1,0 +1,30 @@
+package com.tothemoon;
+
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.JsonNode;
+import com.tothemoon.enums.JobStage;
+import com.tothemoon.service.JobService;
+import com.tothemoon.util.PricingCalculator;
+import junit.framework.TestCase;
+import java.util.*;
+
+public class V6ContractTest extends TestCase {
+ public void testPricingRounding(){
+  assertEquals(7000L,PricingCalculator.grossCents(3500,200));
+  var p=PricingCalculator.line(10000,150,2300);
+  assertEquals(15000L,p.grossCents());assertEquals(p.grossCents(),p.netCents()+p.vatCents());
+ }
+ public void testStageMachine(){
+  assertTrue(JobService.permitted(JobStage.BOOKED,JobStage.CHECKED_IN));
+  assertTrue(JobService.permitted(JobStage.IN_PROGRESS,JobStage.ON_HOLD));
+  assertTrue(JobService.permitted(JobStage.ON_HOLD,JobStage.IN_PROGRESS));
+  assertFalse(JobService.permitted(JobStage.BOOKED,JobStage.COLLECTED));
+  assertFalse(JobService.permitted(JobStage.COLLECTED,JobStage.BOOKED));
+ }
+ public void testFixtureCountsAndTenantReferences() throws Exception{
+  JsonNode db=new ObjectMapper().readTree(getClass().getResourceAsStream("/garage-v6-fixture.json"));assertEquals(14,db.size());
+  Map<String,String> refs=Map.of("garage_id","GARAGE","customer_id","CUSTOMER","vehicle_id","VEHICLE","request_id","REQUEST","quote_id","QUOTE","service_id","GARAGE_SERVICE","job_id","JOB","quote_item_id","QUOTE_ITEM");
+  int count=0;var tables=db.fields();while(tables.hasNext()){var table=tables.next();for(JsonNode row:table.getValue()){count++;for(var ref:refs.entrySet()){JsonNode v=row.get(ref.getKey());if(v==null||v.isNull())continue;boolean found=false;for(JsonNode child:db.get(ref.getValue())){if(child.get("id").equals(v)&&(ref.getKey().equals("garage_id")||child.get("garage_id").equals(row.get("garage_id")))){found=true;break;}}assertTrue(table.getKey()+"/"+ref.getKey(),found);}}}
+  assertEquals(70,count);
+ }
+}

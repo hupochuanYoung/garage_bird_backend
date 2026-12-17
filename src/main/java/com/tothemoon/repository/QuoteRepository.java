@@ -1,21 +1,16 @@
 package com.tothemoon.repository;
 
-import com.tothemoon.entity.*;
-import com.tothemoon.enums.*;
+import com.tothemoon.entity.QuoteEntity;
 import jakarta.persistence.LockModeType;
-import java.time.Instant;
-import java.time.LocalDate;
-import java.util.Collection;
-import java.util.List;
-import java.util.Optional;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
-import org.springframework.data.jpa.repository.QueryHints;
 import org.springframework.data.repository.Repository;
 import org.springframework.data.repository.query.Param;
-import jakarta.persistence.QueryHint;
+
+import java.util.List;
+import java.util.Optional;
 
 /**
  * Tenant-scoped repository. Extends the bare Repository marker (not JpaRepository) so that
@@ -39,6 +34,8 @@ public interface QuoteRepository extends Repository<QuoteEntity, Long> {
   @Query("select q from QuoteEntity q where q.garageId = :garageId and q.id = :id")
   Optional<QuoteEntity> findForUpdate(@Param("garageId") Long garageId, @Param("id") Long id);
 
-  /** Public portal lookup: callers must still check status, validity and expiry. */
+  /**
+   * Public portal lookup: callers must still check status, validity and expiry.
+   */
   Optional<QuoteEntity> findByPublicTokenHash(String publicTokenHash);
 }

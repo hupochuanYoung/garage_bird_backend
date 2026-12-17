@@ -1,45 +1,28 @@
 package com.tothemoon.mapper;
 
-import com.tothemoon.dto.GarageServiceDTO;
-import com.tothemoon.dto.PublicServiceDTO;
-import com.tothemoon.dto.UpsertGarageServiceDTO;
+import com.tothemoon.dto.portal.PublicGarageDTO.PublicServiceDTO;
+import com.tothemoon.dto.service.ServiceDTO;
+import com.tothemoon.dto.service.ServiceInputDTO;
 import com.tothemoon.entity.GarageServiceEntity;
-import com.tothemoon.enums.*;
+import com.tothemoon.enums.PricingType;
+import com.tothemoon.enums.ServiceOrigin;
 import com.tothemoon.util.TextUtils;
 import org.springframework.stereotype.Component;
 
 @Component
 public class ServiceCatalogMapper {
-
-  public GarageServiceDTO toDto(GarageServiceEntity s) {
-    return new GarageServiceDTO(
-        s.getId(),
-        s.getName(),
-        s.getDescription(),
-        s.getCategory(),
-        s.getPricingType(),
-        s.getDefaultPriceCents(),
-        s.getUnit(),
-        s.getEstimatedMinutes(),
-        s.getOrigin(),
-        s.getActive(),
-        s.getVisibleOnline(),
-        s.getBookableOnline());
+  public ServiceDTO toDto(GarageServiceEntity s) {
+    return new ServiceDTO(s.getId(), s.getDefaultPriceCents(), s.getName(), s.getDescription(), s.getCategory(), s.getOrigin(), s.getPricingType(), s.getUnit(), s.getDefaultVatRateBp(), s.getEstimatedMinutes(), s.getSortOrder(), s.getActive(), s.getVisibleOnline(), s.getBookableOnline());
   }
 
   public PublicServiceDTO toPublicDto(GarageServiceEntity s) {
-    return new PublicServiceDTO(
-        s.getId(),
-        s.getName(),
-        s.getDescription(),
-        s.getPricingType(),
-        s.getDefaultPriceCents(),
-        s.getUnit(),
-        s.getBookableOnline());
+    return new PublicServiceDTO(s.getId(), s.getDefaultPriceCents(), s.getName(), s.getDescription(), s.getPricingType(), s.getUnit(), s.getBookableOnline());
   }
 
-  /** New services are always GARAGE_CUSTOM; origin is system controlled, never client input. */
-  public GarageServiceEntity fromUpsert(Long garageId, UpsertGarageServiceDTO in) {
+  /**
+   * New services are always GARAGE_CUSTOM; origin is system controlled, never client input.
+   */
+  public GarageServiceEntity fromUpsert(Long garageId, ServiceInputDTO in) {
     GarageServiceEntity s = new GarageServiceEntity();
     s.setGarageId(garageId);
     s.setOrigin(ServiceOrigin.GARAGE_CUSTOM);
@@ -47,7 +30,7 @@ public class ServiceCatalogMapper {
     return s;
   }
 
-  public void applyUpsert(GarageServiceEntity s, UpsertGarageServiceDTO in) {
+  public void applyUpsert(GarageServiceEntity s, ServiceInputDTO in) {
     s.setName(TextUtils.trimToNull(in.name()));
     s.setDescription(TextUtils.trimToNull(in.description()));
     if (in.category() != null) s.setCategory(in.category());

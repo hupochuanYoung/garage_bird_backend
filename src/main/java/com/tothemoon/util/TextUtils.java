@@ -4,9 +4,12 @@ import java.util.Locale;
 
 public final class TextUtils {
 
-  private TextUtils() {}
+  private TextUtils() {
+  }
 
-  /** Trim; blank becomes null (unknown is NULL, never an empty string). */
+  /**
+   * Trim; blank becomes null (unknown is NULL, never an empty string).
+   */
   public static String trimToNull(String value) {
     if (value == null) {
       return null;
@@ -15,7 +18,9 @@ public final class TextUtils {
     return t.isEmpty() ? null : t;
   }
 
-  /** Registration normalisation: ASCII upper-case, spaces and hyphens removed. Null when blank. */
+  /**
+   * Registration normalisation: ASCII upper-case, spaces and hyphens removed. Null when blank.
+   */
   public static String normalizeReg(String reg) {
     String t = trimToNull(reg);
     if (t == null) {
@@ -25,7 +30,9 @@ public final class TextUtils {
     return n.isEmpty() ? null : n;
   }
 
-  /** Mask all but the last three characters, e.g. +353850000001 -> *********001. */
+  /**
+   * Mask all but the last three characters, e.g. +353850000001 -> *********001.
+   */
   public static String mask(String value) {
     if (value == null || value.isEmpty()) {
       return null;

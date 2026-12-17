@@ -2,12 +2,6 @@ package com.tothemoon.entity;
 
 import com.tothemoon.enums.*;
 import jakarta.persistence.*;
-import java.math.BigDecimal;
-import java.time.Instant;
-import java.time.LocalDate;
-import java.time.LocalTime;
-import java.util.HashMap;
-import java.util.Map;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
@@ -16,7 +10,13 @@ import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.annotations.UpdateTimestamp;
 import org.hibernate.type.SqlTypes;
 
-/** Maps table `job`. Foreign keys are scalar ids; tenant integrity is enforced by composite FKs in the migration. */
+import java.time.Instant;
+import java.time.LocalDate;
+import java.util.Map;
+
+/**
+ * Maps table `job`. Foreign keys are scalar ids; tenant integrity is enforced by composite FKs in the migration.
+ */
 @Getter
 @Setter
 @NoArgsConstructor
@@ -98,6 +98,12 @@ public class JobEntity {
 
   @Column(name = "cancellation_reason", length = 255)
   private String cancellationReason;
+
+  @Column(name = "idempotency_key", length = 128, updatable = false)
+  private String idempotencyKey;
+
+  @Column(name = "creation_fingerprint", length = 64, updatable = false)
+  private String creationFingerprint;
 
   @CreationTimestamp
   @Column(name = "created_at", nullable = false, updatable = false)
