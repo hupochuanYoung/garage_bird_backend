@@ -1,3 +1,17 @@
+-- GARAGE BIRD BACKEND - V6
+-- PostgreSQL (not MySQL/SQLite).
+-- DEV/TEST ONLY. Run on a new, empty database/schema.
+-- This file creates 14 business tables and inserts 70 fictional test rows.
+-- No DROP/TRUNCATE: existing data is not deleted. If tables already exist,
+-- use a fresh local development database or the separate fixture script.
+-- For Spring Boot + Flyway: let Flyway create the schema with V1__init_schema.sql;
+-- then use the standalone V6 seed script. Do NOT run both schema paths.
+-- Public quote tokens in the fixture are NULL intentionally: generate test
+-- tokens via the application; do not treat these rows as active public links.
+
+BEGIN;
+SET LOCAL TIME ZONE 'UTC';
+
 -- Garage Bird MVP schema (spec V6). PostgreSQL.
 -- Composite (garage_id, x_id) foreign keys prevent cross-tenant references at the database level.
 
@@ -370,3 +384,137 @@ CREATE INDEX ix_job_status_change_timeline ON job_status_change (garage_id, job_
 CREATE UNIQUE INDEX uq_job_idempotency ON job (garage_id, idempotency_key) WHERE idempotency_key IS NOT NULL;
 ALTER TABLE job ADD CONSTRAINT ck_job_idempotency_pair CHECK ((idempotency_key IS NULL) = (creation_fingerprint IS NULL));
 CREATE UNIQUE INDEX uq_quote_public_token ON quote (public_token_hash) WHERE public_token_hash IS NOT NULL;
+
+-- Garage Bird V6: development/test fixtures (14 tables, 70 rows, 2 garages).
+-- Run against an EMPTY V6 schema only. No real customers, no production data.
+-- Fixed identities are intentional; sequences are synchronized below.
+
+-- GARAGE: 2 rows
+INSERT INTO garage (id, name, phone, email, address_line1, address_line2, city, county, eircode, latitude, longitude, timezone, currency, max_daily_capacity, lead_time_hours, is_active, created_at, updated_at) VALUES
+  (1, 'Example Auto Care', NULL, 'garage@example.invalid', NULL, NULL, 'Dublin', 'Dublin', NULL, NULL, NULL, 'Europe/Dublin', 'EUR', 6, 2, TRUE, '2026-12-17T09:00:00Z', '2026-12-17T09:00:00Z'),
+  (2, 'Other Test Garage', NULL, 'other@example.invalid', NULL, NULL, NULL, NULL, NULL, NULL, NULL, 'Europe/Dublin', 'EUR', 6, 2, TRUE, '2026-12-17T09:00:00Z', '2026-12-17T09:00:00Z');
+
+-- GARAGE_BUSINESS_HOURS: 6 rows
+INSERT INTO garage_business_hours (id, garage_id, day_of_week, open_time, close_time) VALUES
+  (1, 1, 1, '08:00', '17:00'),
+  (2, 1, 2, '08:00', '17:00'),
+  (3, 1, 3, '08:00', '17:00'),
+  (4, 1, 4, '08:00', '17:00'),
+  (5, 1, 5, '08:00', '17:00'),
+  (6, 1, 6, '09:00', '13:00');
+
+-- GARAGE_CLOSURE: 1 rows
+INSERT INTO garage_closure (id, garage_id, start_date, end_date, reason, created_at) VALUES
+  (1, 1, '2026-12-25', '2026-12-26', 'Christmas', '2026-12-17T09:00:00Z');
+
+-- GARAGE_SERVICE: 5 rows
+INSERT INTO garage_service (id, garage_id, name, description, category, origin, pricing_type, default_price_cents, default_vat_rate_bp, unit, estimated_minutes, is_active, is_visible_online, is_bookable_online, sort_order, created_at, updated_at) VALUES
+  (1, 1, 'Full Service', NULL, 'SERVICING', 'SYSTEM_PRESET', 'FROM', 19500, 2300, 'JOB', 180, TRUE, TRUE, TRUE, 1, '2026-12-17T09:00:00Z', '2026-12-17T09:00:00Z'),
+  (2, 1, 'Front Brake Pads', NULL, 'BRAKES', 'SYSTEM_PRESET', 'FROM', 14500, 2300, 'SET', 90, TRUE, TRUE, TRUE, 2, '2026-12-17T09:00:00Z', '2026-12-17T09:00:00Z'),
+  (3, 1, 'Rear Tyre', NULL, 'TYRES', 'SYSTEM_PRESET', 'FROM', 7000, 2300, 'TYRE', 30, TRUE, TRUE, TRUE, 3, '2026-12-17T09:00:00Z', '2026-12-17T09:00:00Z'),
+  (4, 1, 'Diagnostics Scan', NULL, 'DIAGNOSTICS', 'SYSTEM_PRESET', 'FIXED', 6500, 2300, 'JOB', 45, TRUE, TRUE, TRUE, 4, '2026-12-17T09:00:00Z', '2026-12-17T09:00:00Z'),
+  (5, 1, 'Custom Alignment', NULL, 'TYRES', 'GARAGE_CUSTOM', 'FIXED', 6000, 2300, 'JOB', 60, TRUE, TRUE, TRUE, 5, '2026-12-17T09:00:00Z', '2026-12-17T09:00:00Z');
+
+-- CUSTOMER: 4 rows
+INSERT INTO customer (id, garage_id, name, phone, email, preferred_contact, internal_note, archived_at, created_at, updated_at) VALUES
+  (1, 1, 'Conor Walsh', '+447700900001', NULL, 'PHONE', NULL, NULL, '2025-12-17T09:00:00Z', '2026-12-17T09:00:00Z'),
+  (2, 1, 'Sean Murphy', '+447700900002', NULL, 'PHONE', NULL, NULL, '2025-12-17T09:00:00Z', '2026-12-17T09:00:00Z'),
+  (3, 1, 'Emma Walsh', '+447700900003', NULL, 'PHONE', NULL, NULL, '2025-12-17T09:00:00Z', '2026-12-17T09:00:00Z'),
+  (4, 2, 'Other Tenant', '+447700900001', NULL, NULL, NULL, NULL, '2026-12-17T09:00:00Z', '2026-12-17T09:00:00Z');
+
+-- VEHICLE: 3 rows
+INSERT INTO vehicle (id, garage_id, reg_number, reg_number_normalized, reg_country, vin, make, model, variant, year, fuel_type, engine_size_cc, transmission, color, last_odometer_value, last_odometer_unit, nct_due_date, last_service_date, internal_note, created_at, updated_at) VALUES
+  (1, 1, '142-C-8831', '142C8831', 'IE', NULL, 'Honda', 'Civic', NULL, 2014, 'PETROL', 1798, 'MANUAL', NULL, 112000, 'KM', '2026-12-22', '2026-12-17', NULL, '2025-12-17T09:00:00Z', '2026-12-17T11:50:00Z'),
+  (2, 1, 'LM21 ABC', 'LM21ABC', 'GB', NULL, 'BMW', '118i', NULL, 2021, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, '2026-12-17T09:00:00Z', '2026-12-17T09:00:00Z'),
+  (3, 2, '142-C-8831', '142C8831', 'IE', NULL, 'Honda', 'Civic', NULL, 2014, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, '2026-12-17T09:00:00Z', '2026-12-17T09:00:00Z');
+
+-- CUSTOMER_VEHICLE: 3 rows
+INSERT INTO customer_vehicle (id, garage_id, customer_id, vehicle_id, relationship, created_at, ended_at) VALUES
+  (1, 1, 1, 1, 'OWNER', '2025-12-17T09:00:00Z', NULL),
+  (2, 1, 1, 2, 'OWNER', '2026-12-17T09:00:00Z', NULL),
+  (3, 1, 3, 1, 'DRIVER', '2026-12-17T09:00:00Z', NULL);
+
+-- REQUEST: 6 rows
+INSERT INTO request (id, garage_id, customer_id, vehicle_id, request_number, type, source, status, customer_snapshot_json, vehicle_snapshot_json, contact_channel, preferred_date, preferred_bucket, customer_note, internal_note, reviewed_at, closed_at, closed_reason, created_at, updated_at) VALUES
+  (1, 1, NULL, NULL, 'R-0001', 'QUOTE', 'WEBSITE', 'AWAITING_CUSTOMER', '{"schema_version":1,"snapshot_at":"2026-12-17T08:00:00Z","name":"Declan Ryan","phone":"+447700900004","email":null}'::jsonb, '{"schema_version":1,"snapshot_at":"2026-12-17T08:00:00Z","make":"Skoda","model":"Octavia","year":2016,"reg_country":"IE"}'::jsonb, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, '2026-12-17T08:00:00Z', '2026-12-17T09:00:00Z'),
+  (2, 1, NULL, NULL, 'R-0002', 'QUOTE', 'WEBSITE', 'AWAITING_CUSTOMER', '{"schema_version":1,"snapshot_at":"2026-12-17T09:00:00Z","name":"Aoife Kelly","phone":"+447700900005","email":null}'::jsonb, '{"schema_version":1,"snapshot_at":"2026-12-17T09:00:00Z","make":"Toyota","model":"Corolla","year":2019,"reg_country":"IE"}'::jsonb, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, '2026-12-17T09:00:00Z', '2026-12-17T09:00:00Z'),
+  (3, 1, NULL, NULL, 'R-0003', 'BOOKING', 'WEBSITE', 'PENDING', '{"schema_version":1,"snapshot_at":"2026-12-17T09:00:00Z","name":"James Hart","phone":"+447700900006","email":null}'::jsonb, '{"schema_version":1,"snapshot_at":"2026-12-17T09:00:00Z","make":"Ford","model":"Focus","year":2015,"reg_country":"IE"}'::jsonb, NULL, '2026-12-21', 'MORNING', NULL, NULL, NULL, NULL, NULL, '2026-12-17T09:00:00Z', '2026-12-17T09:00:00Z'),
+  (4, 1, 1, 2, 'R-0004', 'QUOTE', 'WEBSITE', 'CONVERTED', '{"schema_version":1,"snapshot_at":"2026-12-17T09:00:00Z","id":1,"name":"Conor Walsh","phone":"+447700900001","email":null,"preferred_contact":"PHONE"}'::jsonb, '{"schema_version":1,"snapshot_at":"2026-12-17T09:00:00Z","id":2,"garage_id":1,"reg_number":"LM21 ABC","reg_number_normalized":"LM21ABC","reg_country":"GB","vin":null,"make":"BMW","model":"118i","variant":null,"year":2021,"fuel_type":null,"engine_size_cc":null,"transmission":null,"color":null,"last_odometer_value":null,"last_odometer_unit":null,"nct_due_date":null,"last_service_date":null,"internal_note":null,"created_at":"2026-12-17T09:00:00Z","updated_at":"2026-12-17T09:00:00Z"}'::jsonb, NULL, '2026-12-21', 'AFTERNOON', NULL, NULL, NULL, NULL, NULL, '2026-12-17T09:00:00Z', '2026-12-17T10:05:00Z'),
+  (5, 1, NULL, NULL, 'R-0005', 'QUOTE', 'WEBSITE', 'CLOSED', '{"schema_version":1,"snapshot_at":"2026-12-17T09:00:00Z","name":"Niamh Byrne","phone":"+447700900007","email":null}'::jsonb, '{"schema_version":1,"snapshot_at":"2026-12-17T09:00:00Z","make":"Volkswagen","model":"Golf","year":2018,"reg_country":"IE"}'::jsonb, NULL, NULL, NULL, NULL, NULL, NULL, '2026-12-17T12:00:00Z', 'DECLINED', '2026-12-17T09:00:00Z', '2026-12-17T12:00:00Z'),
+  (6, 1, NULL, NULL, 'R-0006', 'BOOKING', 'WEBSITE', 'SPAM', '{}'::jsonb, '{}'::jsonb, NULL, NULL, NULL, NULL, NULL, NULL, '2026-12-17T09:00:00Z', 'SPAM', '2026-12-17T09:00:00Z', '2026-12-17T09:00:00Z');
+
+-- REQUEST_ITEM: 8 rows
+INSERT INTO request_item (id, garage_id, request_id, service_id, description, quantity_hundredths, note, sort_order) VALUES
+  (1, 1, 1, 2, 'Front Brake Pads', 100, NULL, 1),
+  (2, 1, 1, 4, 'Diagnostics Scan', 100, NULL, 2),
+  (3, 1, 2, 1, 'Full Service', 100, NULL, 3),
+  (4, 1, 2, NULL, 'Check vibration', 100, NULL, 4),
+  (5, 1, 3, 1, 'Full Service', 100, NULL, 5),
+  (6, 1, 4, 1, 'Full Service', 100, NULL, 6),
+  (7, 1, 4, 5, 'Custom Alignment', 100, NULL, 7),
+  (8, 1, 5, 3, 'Rear Tyre', 200, NULL, 8);
+
+-- QUOTE: 5 rows
+INSERT INTO quote (id, garage_id, request_id, quote_number, version, status, currency, subtotal_cents, vat_total_cents, total_cents, customer_note, valid_until, published_at, accepted_at, declined_at, public_token_hash, public_token_expires_at, created_at, updated_at, decision_actor, decision_channel, decision_note, cancellation_reason) VALUES
+  (1, 1, 1, 'Q-0001', 1, 'SUPERSEDED', 'EUR', 18700, 4300, 23000, NULL, '2026-12-31T17:00:00Z', '2026-12-17T08:40:00Z', NULL, NULL, NULL, NULL, '2026-12-17T08:30:00Z', '2026-12-17T09:00:00Z', NULL, NULL, NULL, NULL),
+  (2, 1, 1, 'Q-0001', 2, 'PUBLISHED', 'EUR', 17074, 3926, 21000, NULL, '2026-12-31T17:00:00Z', '2026-12-17T09:00:00Z', NULL, NULL, NULL, NULL, '2026-12-17T09:00:00Z', '2026-12-17T09:00:00Z', NULL, NULL, NULL, NULL),
+  (3, 1, 2, 'Q-0002', 1, 'ACCEPTED', 'EUR', 21139, 4861, 26000, NULL, '2026-12-31T17:00:00Z', '2026-12-17T09:00:00Z', '2026-12-17T10:00:00Z', NULL, NULL, NULL, '2026-12-17T09:00:00Z', '2026-12-17T10:00:00Z', 'PORTAL', NULL, NULL, NULL),
+  (4, 1, 4, 'Q-0004', 1, 'ACCEPTED', 'EUR', 20732, 4768, 25500, NULL, '2026-12-31T17:00:00Z', '2026-12-17T09:00:00Z', '2026-12-17T10:00:00Z', NULL, NULL, NULL, '2026-12-17T09:00:00Z', '2026-12-17T10:00:00Z', 'PORTAL', NULL, NULL, NULL),
+  (5, 1, 5, 'Q-0005', 1, 'DECLINED', 'EUR', 11382, 2618, 14000, NULL, '2026-12-31T17:00:00Z', '2026-12-17T09:00:00Z', NULL, '2026-12-17T12:00:00Z', NULL, NULL, '2026-12-17T09:00:00Z', '2026-12-17T12:00:00Z', 'PORTAL', NULL, NULL, NULL);
+
+-- QUOTE_ITEM: 9 rows
+INSERT INTO quote_item (id, garage_id, quote_id, service_id, description, quantity_hundredths, unit, unit_price_cents, vat_rate_bp, sort_order) VALUES
+  (1, 1, 1, 2, 'Front Brake Pads', 100, 'SET', 16500, 2300, 1),
+  (2, 1, 1, 4, 'Diagnostics Scan', 100, 'JOB', 6500, 2300, 2),
+  (3, 1, 2, 2, 'Front Brake Pads', 100, 'SET', 14500, 2300, 1),
+  (4, 1, 2, 4, 'Diagnostics Scan', 100, 'JOB', 6500, 2300, 2),
+  (5, 1, 3, 1, 'Full Service', 100, 'JOB', 19500, 2300, 1),
+  (6, 1, 3, NULL, 'Check vibration', 100, 'JOB', 6500, 2300, 2),
+  (7, 1, 4, 1, 'Full Service', 100, 'JOB', 19500, 2300, 1),
+  (8, 1, 4, 5, 'Custom Alignment', 100, 'JOB', 6000, 2300, 2),
+  (9, 1, 5, 3, 'Rear Tyre', 200, 'TYRE', 7000, 2300, 1);
+
+-- JOB: 4 rows
+INSERT INTO job (id, garage_id, customer_id, vehicle_id, request_id, quote_id, customer_snapshot_json, vehicle_snapshot_json, job_number, source, stage, hold_reason, scheduled_date, scheduled_bucket, estimated_minutes, odometer_value, odometer_unit, currency, final_price_cents, customer_note, internal_note, cancellation_reason, created_at, updated_at, idempotency_key, creation_fingerprint) VALUES
+  (1, 1, 1, 1, NULL, NULL, '{"schema_version":1,"snapshot_at":"2026-12-17T09:00:00Z","id":1,"name":"Conor Walsh","phone":"+447700900001","email":null,"preferred_contact":"PHONE"}'::jsonb, '{"schema_version":1,"snapshot_at":"2026-12-17T09:00:00Z","id":1,"garage_id":1,"reg_number":"142-C-8831","reg_number_normalized":"142C8831","reg_country":"IE","vin":null,"make":"Honda","model":"Civic","variant":null,"year":2014,"fuel_type":"PETROL","engine_size_cc":1798,"transmission":"MANUAL","color":null,"last_odometer_value":109000,"last_odometer_unit":"KM","nct_due_date":"2026-12-22","last_service_date":"2025-12-17","internal_note":null,"created_at":"2025-12-17T09:00:00Z","updated_at":"2026-10-15T10:00:00Z"}'::jsonb, 'J-0001', 'PHONE', 'COLLECTED', NULL, '2026-12-17', 'MORNING', NULL, 112000, 'KM', 'EUR', 19500, NULL, NULL, NULL, '2026-12-17T09:00:00Z', '2026-12-17T12:00:00Z', NULL, NULL),
+  (2, 1, 2, 1, NULL, NULL, '{"schema_version":1,"snapshot_at":"2026-12-17T09:00:00Z","id":2,"name":"Sean Murphy","phone":"+447700900002","email":null,"preferred_contact":"PHONE"}'::jsonb, '{"schema_version":1,"snapshot_at":"2026-12-17T09:00:00Z","id":1,"garage_id":1,"reg_number":"142-C-8831","reg_number_normalized":"142C8831","reg_country":"IE","vin":null,"make":"Honda","model":"Civic","variant":null,"year":2014,"fuel_type":"PETROL","engine_size_cc":1798,"transmission":"MANUAL","color":null,"last_odometer_value":109000,"last_odometer_unit":"KM","nct_due_date":"2026-12-22","last_service_date":"2025-12-17","internal_note":null,"created_at":"2025-12-17T09:00:00Z","updated_at":"2026-10-15T10:00:00Z"}'::jsonb, 'J-0002', 'PHONE', 'BOOKED', NULL, '2026-12-18', 'MORNING', 120, NULL, NULL, 'EUR', NULL, NULL, 'Friend is this visit contact', NULL, '2026-12-17T09:00:00Z', '2026-12-17T09:00:00Z', NULL, NULL),
+  (3, 1, 1, 2, 4, 4, '{"schema_version":1,"snapshot_at":"2026-12-17T10:05:00Z","id":1,"name":"Conor Walsh","phone":"+447700900001","email":null,"preferred_contact":"PHONE"}'::jsonb, '{"schema_version":1,"snapshot_at":"2026-12-17T10:05:00Z","id":2,"garage_id":1,"reg_number":"LM21 ABC","reg_number_normalized":"LM21ABC","reg_country":"GB","vin":null,"make":"BMW","model":"118i","variant":null,"year":2021,"fuel_type":null,"engine_size_cc":null,"transmission":null,"color":null,"last_odometer_value":null,"last_odometer_unit":null,"nct_due_date":null,"last_service_date":null,"internal_note":null,"created_at":"2026-12-17T09:00:00Z","updated_at":"2026-12-17T09:00:00Z"}'::jsonb, 'J-0003', 'PHONE', 'BOOKED', NULL, '2026-12-21', 'AFTERNOON', 240, NULL, NULL, 'EUR', NULL, NULL, NULL, NULL, '2026-12-17T10:05:00Z', '2026-12-17T10:05:00Z', NULL, NULL),
+  (4, 1, 3, 1, NULL, NULL, '{"schema_version":1,"snapshot_at":"2026-12-17T09:00:00Z","id":3,"name":"Emma Walsh","phone":"+447700900003","email":null,"preferred_contact":"PHONE"}'::jsonb, '{"schema_version":1,"snapshot_at":"2026-12-17T09:00:00Z","id":1,"garage_id":1,"reg_number":"142-C-8831","reg_number_normalized":"142C8831","reg_country":"IE","vin":null,"make":"Honda","model":"Civic","variant":null,"year":2014,"fuel_type":"PETROL","engine_size_cc":1798,"transmission":"MANUAL","color":null,"last_odometer_value":109000,"last_odometer_unit":"KM","nct_due_date":"2026-12-22","last_service_date":"2025-12-17","internal_note":null,"created_at":"2025-12-17T09:00:00Z","updated_at":"2026-10-15T10:00:00Z"}'::jsonb, 'J-0004', 'PHONE', 'BOOKED', NULL, '2026-12-22', 'MORNING', 45, NULL, NULL, 'EUR', NULL, NULL, NULL, NULL, '2026-12-17T09:00:00Z', '2026-12-17T09:00:00Z', NULL, NULL);
+
+-- JOB_ITEM: 6 rows
+INSERT INTO job_item (id, garage_id, job_id, service_id, quote_item_id, description, item_type, quantity_hundredths, unit, unit_price_cents, vat_rate_bp, status, note, sort_order, created_at, updated_at) VALUES
+  (1, 1, 1, 1, NULL, 'Full Service', 'SERVICE', 100, 'JOB', 19500, 2300, 'COMPLETED', NULL, 1, '2026-12-17T09:00:00Z', '2026-12-17T09:00:00Z'),
+  (2, 1, 2, 3, NULL, 'Rear Tyre', 'SERVICE', 200, 'TYRE', 7000, 2300, 'PENDING', NULL, 2, '2026-12-17T09:00:00Z', '2026-12-17T09:00:00Z'),
+  (3, 1, 2, NULL, NULL, 'Repair exhaust bracket', 'SERVICE', 100, 'JOB', NULL, NULL, 'PENDING', NULL, 3, '2026-12-17T09:00:00Z', '2026-12-17T09:00:00Z'),
+  (4, 1, 3, 1, 7, 'Full Service', 'SERVICE', 100, 'JOB', 19500, 2300, 'PENDING', NULL, 4, '2026-12-17T09:00:00Z', '2026-12-17T09:00:00Z'),
+  (5, 1, 3, 5, 8, 'Custom Alignment', 'SERVICE', 100, 'JOB', 6000, 2300, 'PENDING', NULL, 5, '2026-12-17T09:00:00Z', '2026-12-17T09:00:00Z'),
+  (6, 1, 4, 4, NULL, 'Diagnostics Scan', 'SERVICE', 100, 'JOB', 6500, 2300, 'PENDING', NULL, 6, '2026-12-17T09:00:00Z', '2026-12-17T09:00:00Z');
+
+-- JOB_STATUS_CHANGE: 8 rows
+INSERT INTO job_status_change (id, garage_id, job_id, from_stage, to_stage, changed_by, note, changed_at) VALUES
+  (1, 1, 1, NULL, 'BOOKED', 'test-owner', NULL, '2026-12-17T09:00:00Z'),
+  (2, 1, 1, 'BOOKED', 'CHECKED_IN', 'test-owner', NULL, '2026-12-17T09:05:00Z'),
+  (3, 1, 1, 'CHECKED_IN', 'IN_PROGRESS', 'test-owner', NULL, '2026-12-17T09:10:00Z'),
+  (4, 1, 1, 'IN_PROGRESS', 'READY', 'test-owner', NULL, '2026-12-17T11:50:00Z'),
+  (5, 1, 1, 'READY', 'COLLECTED', 'test-owner', NULL, '2026-12-17T12:00:00Z'),
+  (6, 1, 2, NULL, 'BOOKED', 'test-owner', NULL, '2026-12-17T09:00:00Z'),
+  (7, 1, 3, NULL, 'BOOKED', 'test-owner', NULL, '2026-12-17T10:05:00Z'),
+  (8, 1, 4, NULL, 'BOOKED', 'test-owner', NULL, '2026-12-17T09:00:00Z');
+
+-- Advance every identity generator past the explicit fixture IDs.
+SELECT setval(pg_get_serial_sequence('garage', 'id'), COALESCE(MAX(id), 1), MAX(id) IS NOT NULL) FROM garage;
+SELECT setval(pg_get_serial_sequence('garage_business_hours', 'id'), COALESCE(MAX(id), 1), MAX(id) IS NOT NULL) FROM garage_business_hours;
+SELECT setval(pg_get_serial_sequence('garage_closure', 'id'), COALESCE(MAX(id), 1), MAX(id) IS NOT NULL) FROM garage_closure;
+SELECT setval(pg_get_serial_sequence('garage_service', 'id'), COALESCE(MAX(id), 1), MAX(id) IS NOT NULL) FROM garage_service;
+SELECT setval(pg_get_serial_sequence('customer', 'id'), COALESCE(MAX(id), 1), MAX(id) IS NOT NULL) FROM customer;
+SELECT setval(pg_get_serial_sequence('vehicle', 'id'), COALESCE(MAX(id), 1), MAX(id) IS NOT NULL) FROM vehicle;
+SELECT setval(pg_get_serial_sequence('customer_vehicle', 'id'), COALESCE(MAX(id), 1), MAX(id) IS NOT NULL) FROM customer_vehicle;
+SELECT setval(pg_get_serial_sequence('request', 'id'), COALESCE(MAX(id), 1), MAX(id) IS NOT NULL) FROM request;
+SELECT setval(pg_get_serial_sequence('request_item', 'id'), COALESCE(MAX(id), 1), MAX(id) IS NOT NULL) FROM request_item;
+SELECT setval(pg_get_serial_sequence('quote', 'id'), COALESCE(MAX(id), 1), MAX(id) IS NOT NULL) FROM quote;
+SELECT setval(pg_get_serial_sequence('quote_item', 'id'), COALESCE(MAX(id), 1), MAX(id) IS NOT NULL) FROM quote_item;
+SELECT setval(pg_get_serial_sequence('job', 'id'), COALESCE(MAX(id), 1), MAX(id) IS NOT NULL) FROM job;
+SELECT setval(pg_get_serial_sequence('job_item', 'id'), COALESCE(MAX(id), 1), MAX(id) IS NOT NULL) FROM job_item;
+SELECT setval(pg_get_serial_sequence('job_status_change', 'id'), COALESCE(MAX(id), 1), MAX(id) IS NOT NULL) FROM job_status_change;
+
+COMMIT;

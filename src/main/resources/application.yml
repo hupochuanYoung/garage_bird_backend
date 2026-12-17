@@ -2,9 +2,9 @@ spring:
   application:
     name: garage-bird-backend
   datasource:
-    url: ${GARAGEBIRD_DB_URL:jdbc:postgresql://localhost:5432/garagebird}
+    url: ${GARAGEBIRD_DB_URL:jdbc:postgresql://localhost:5433/garagebird}
     username: ${GARAGEBIRD_DB_USER:garagebird}
-    password: ${GARAGEBIRD_DB_PASSWORD:}
+    password: ${GARAGEBIRD_DB_PASSWORD:garagebird}
   jpa:
     open-in-view: false
     hibernate:
@@ -23,5 +23,10 @@ spring:
   mvc:
     problemdetails:
       enabled: true
+springdoc:
+  api-docs:
+    path: /v3/api-docs
+  swagger-ui:
+    path: /swagger-ui.html
 garagebird:
   portal-origin: ${GARAGEBIRD_PORTAL_ORIGIN:}
