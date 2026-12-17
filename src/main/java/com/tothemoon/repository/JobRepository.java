@@ -7,40 +7,26 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
-import org.springframework.data.repository.Repository;
 import org.springframework.data.repository.query.Param;
 
 import java.time.LocalDate;
 import java.util.Collection;
+import java.util.List;
 import java.util.Optional;
 
-/**
- * Tenant-scoped repository. Extends the bare Repository marker (not JpaRepository) so that
- * unscoped findById / findAll / deleteById are not available by construction.
- */
-public interface JobRepository extends Repository<JobEntity, Long> {
-
-  <S extends JobEntity> S save(S entity);
-
-  Optional<JobEntity> findByGarageIdAndId(Long garageId, Long id);
-
-  boolean existsByGarageIdAndId(Long garageId, Long id);
-
-  Page<JobEntity> findByGarageId(Long garageId, Pageable pageable);
+public interface JobRepository extends TenantRepository<JobEntity> {
 
   Optional<JobEntity> findByGarageIdAndRequestId(Long garageId, Long requestId);
+
+  boolean existsByGarageIdAndRequestId(Long garageId, Long requestId);
 
   Optional<JobEntity> findByGarageIdAndQuoteId(Long garageId, Long quoteId);
 
   Optional<JobEntity> findByGarageIdAndJobNumber(Long garageId, String jobNumber);
 
-  Page<JobEntity> findByGarageIdAndVehicleId(Long garageId, Long vehicleId, Pageable pageable);
+  Optional<JobEntity> findByGarageIdAndIdempotencyKey(Long garageId, String idempotencyKey);
 
-  Page<JobEntity> findByGarageIdAndCustomerId(Long garageId, Long customerId, Pageable pageable);
-
-  Page<JobEntity> findByGarageIdAndScheduledDate(Long garageId, LocalDate scheduledDate, Pageable pageable);
-
-  Page<JobEntity> findByGarageIdAndStage(Long garageId, JobStage stage, Pageable pageable);
+  List<JobEntity> findByGarageIdAndStage(Long garageId, JobStage stage);
 
   /**
    * Confirmed jobs on the day that consume capacity (excludes the given stages, e.g. CANCELLED/NO_SHOW).
@@ -48,7 +34,39 @@ public interface JobRepository extends Repository<JobEntity, Long> {
   @Query("select count(j) from JobEntity j where j.garageId = :garageId and j.scheduledDate = :date and j.stage not in :excluded")
   long countCapacityUsed(@Param("garageId") Long garageId, @Param("date") LocalDate date, @Param("excluded") Collection<JobStage> excluded);
 
+  /**
+   * Same as {@link #countCapacityUsed} but ignores one job, used when that job is being moved.
+   */
+  @Query("select count(j) from JobEntity j where j.garageId = :garageId and j.scheduledDate = :date and j.stage not in :excluded and j.id <> :ignoredId")
+  long countCapacityUsedExcluding(@Param("garageId") Long garageId, @Param("date") LocalDate date, @Param("excluded") Collection<JobStage> excluded, @Param("ignoredId") Long ignoredId);
+
   @Lock(LockModeType.PESSIMISTIC_WRITE)
   @Query("select j from JobEntity j where j.garageId = :garageId and j.id = :id")
   Optional<JobEntity> findForUpdate(@Param("garageId") Long garageId, @Param("id") Long id);
+
+  /**
+   * List filter. Every filter except {@code stages} is optional (null = not applied).
+   *
+   * @param stages  stages to include; pass every stage for "no stage filter"
+   * @param pattern lower-case LIKE pattern such as {@code %abc%}
+   */
+  @Query("select j from JobEntity j where j.garageId = :garageId"
+    + " and (cast(:date as LocalDate) is null or j.scheduledDate = :date)"
+    + " and (cast(:from as LocalDate) is null or j.scheduledDate >= :from)"
+    + " and (cast(:to as LocalDate) is null or j.scheduledDate <= :to)"
+    + " and j.stage in :stages"
+    + " and (cast(:customerId as long) is null or j.customerId = :customerId)"
+    + " and (cast(:vehicleId as long) is null or j.vehicleId = :vehicleId)"
+    + " and (cast(:pattern as string) is null or lower(j.jobNumber) like cast(:pattern as string)"
+    + " or lower(cast(j.customerSnapshotJson as String)) like cast(:pattern as string)"
+    + " or lower(cast(j.vehicleSnapshotJson as String)) like cast(:pattern as string)"
+    + " or exists (select c.id from CustomerEntity c where c.garageId = j.garageId and c.id = j.customerId"
+    + " and (lower(c.name) like cast(:pattern as string) or c.phone like cast(:pattern as string)))"
+    + " or exists (select v.id from VehicleEntity v where v.garageId = j.garageId and v.id = j.vehicleId"
+    + " and (lower(v.regNumber) like cast(:pattern as string) or lower(v.make) like cast(:pattern as string)"
+    + " or lower(v.model) like cast(:pattern as string))))"
+    + " order by j.scheduledDate desc nulls last, j.id desc")
+  Page<JobEntity> filter(@Param("garageId") Long garageId, @Param("date") LocalDate date, @Param("from") LocalDate from, @Param("to") LocalDate to,
+                         @Param("stages") Collection<JobStage> stages, @Param("customerId") Long customerId, @Param("vehicleId") Long vehicleId,
+                         @Param("pattern") String pattern, Pageable pageable);
 }

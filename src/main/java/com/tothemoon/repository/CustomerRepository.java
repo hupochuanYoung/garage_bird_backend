@@ -4,33 +4,27 @@ import com.tothemoon.entity.CustomerEntity;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.Query;
-import org.springframework.data.repository.Repository;
 import org.springframework.data.repository.query.Param;
 
 import java.util.List;
-import java.util.Optional;
 
-/**
- * Tenant-scoped repository. Extends the bare Repository marker (not JpaRepository) so that
- * unscoped findById / findAll / deleteById are not available by construction.
- */
-public interface CustomerRepository extends Repository<CustomerEntity, Long> {
-
-  <S extends CustomerEntity> S save(S entity);
-
-  Optional<CustomerEntity> findByGarageIdAndId(Long garageId, Long id);
-
-  boolean existsByGarageIdAndId(Long garageId, Long id);
-
-  Page<CustomerEntity> findByGarageId(Long garageId, Pageable pageable);
+public interface CustomerRepository extends TenantRepository<CustomerEntity> {
 
   /**
    * Shared phones are expected: callers must present all candidates, never auto-merge.
    */
   List<CustomerEntity> findByGarageIdAndPhoneAndArchivedAtIsNull(Long garageId, String phone);
 
-  @Query("select c from CustomerEntity c where c.garageId = :garageId and c.archivedAt is null"
-    + " and (:q is null or lower(c.name) like lower(concat('%', cast(:q as string), '%'))"
-    + " or c.phone like concat('%', cast(:q as string), '%'))")
-  Page<CustomerEntity> search(@Param("garageId") Long garageId, @Param("q") String q, Pageable pageable);
+  /**
+   * @param onlyArchived true = archived customers only
+   * @param onlyActive   true = non-archived customers only (both false = everyone)
+   * @param pattern      null = no text filter, otherwise a lower-case LIKE pattern such as {@code %abc%}
+   */
+  @Query("select c from CustomerEntity c where c.garageId = :garageId"
+    + " and (:onlyArchived = false or c.archivedAt is not null)"
+    + " and (:onlyActive = false or c.archivedAt is null)"
+    + " and (cast(:pattern as string) is null or lower(c.name) like cast(:pattern as string)"
+    + " or c.phone like cast(:pattern as string) or lower(c.email) like cast(:pattern as string))"
+    + " order by c.id")
+  Page<CustomerEntity> filter(@Param("garageId") Long garageId, @Param("onlyArchived") boolean onlyArchived, @Param("onlyActive") boolean onlyActive, @Param("pattern") String pattern, Pageable pageable);
 }

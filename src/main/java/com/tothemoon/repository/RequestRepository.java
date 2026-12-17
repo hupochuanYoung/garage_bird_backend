@@ -1,36 +1,43 @@
 package com.tothemoon.repository;
 
 import com.tothemoon.entity.RequestEntity;
+import com.tothemoon.enums.QuoteStatus;
 import com.tothemoon.enums.RequestStatus;
+import com.tothemoon.enums.RequestType;
 import jakarta.persistence.LockModeType;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
-import org.springframework.data.repository.Repository;
 import org.springframework.data.repository.query.Param;
 
 import java.util.Optional;
 
-/**
- * Tenant-scoped repository. Extends the bare Repository marker (not JpaRepository) so that
- * unscoped findById / findAll / deleteById are not available by construction.
- */
-public interface RequestRepository extends Repository<RequestEntity, Long> {
-
-  <S extends RequestEntity> S save(S entity);
-
-  Optional<RequestEntity> findByGarageIdAndId(Long garageId, Long id);
-
-  boolean existsByGarageIdAndId(Long garageId, Long id);
-
-  Page<RequestEntity> findByGarageId(Long garageId, Pageable pageable);
+public interface RequestRepository extends TenantRepository<RequestEntity> {
 
   Optional<RequestEntity> findByGarageIdAndRequestNumber(Long garageId, String requestNumber);
-
-  Page<RequestEntity> findByGarageIdAndStatus(Long garageId, RequestStatus status, Pageable pageable);
 
   @Lock(LockModeType.PESSIMISTIC_WRITE)
   @Query("select r from RequestEntity r where r.garageId = :garageId and r.id = :id")
   Optional<RequestEntity> findForUpdate(@Param("garageId") Long garageId, @Param("id") Long id);
+
+  /**
+   * List filter. {@code type}, {@code status} and {@code pattern} are optional (null = not applied).
+   *
+   * @param awaitingBooking when true, only requests that have an accepted quote but no job yet
+   * @param accepted        the quote status that counts as accepted (only used with {@code awaitingBooking})
+   * @param pattern         lower-case LIKE pattern such as {@code %abc%}
+   */
+  @Query("select r from RequestEntity r where r.garageId = :garageId"
+    + " and (:type is null or r.type = :type)"
+    + " and (:status is null or r.status = :status)"
+    + " and (:awaitingBooking = false or (exists (select q.id from QuoteEntity q where q.garageId = r.garageId and q.requestId = r.id and q.status = :accepted)"
+    + " and not exists (select j.id from JobEntity j where j.garageId = r.garageId and j.requestId = r.id)))"
+    + " and (cast(:pattern as string) is null or lower(r.requestNumber) like cast(:pattern as string)"
+    + " or lower(cast(r.customerSnapshotJson as String)) like cast(:pattern as string)"
+    + " or lower(cast(r.vehicleSnapshotJson as String)) like cast(:pattern as string))"
+    + " order by r.createdAt desc, r.id desc")
+  Page<RequestEntity> filter(@Param("garageId") Long garageId, @Param("type") RequestType type, @Param("status") RequestStatus status,
+                             @Param("awaitingBooking") boolean awaitingBooking, @Param("accepted") QuoteStatus accepted,
+                             @Param("pattern") String pattern, Pageable pageable);
 }

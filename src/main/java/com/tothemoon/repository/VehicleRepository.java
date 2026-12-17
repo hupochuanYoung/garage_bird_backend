@@ -4,33 +4,27 @@ import com.tothemoon.entity.VehicleEntity;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.Query;
-import org.springframework.data.repository.Repository;
 import org.springframework.data.repository.query.Param;
 
 import java.util.Optional;
 
-/**
- * Tenant-scoped repository. Extends the bare Repository marker (not JpaRepository) so that
- * unscoped findById / findAll / deleteById are not available by construction.
- */
-public interface VehicleRepository extends Repository<VehicleEntity, Long> {
-
-  <S extends VehicleEntity> S save(S entity);
-
-  Optional<VehicleEntity> findByGarageIdAndId(Long garageId, Long id);
-
-  boolean existsByGarageIdAndId(Long garageId, Long id);
-
-  Page<VehicleEntity> findByGarageId(Long garageId, Pageable pageable);
+public interface VehicleRepository extends TenantRepository<VehicleEntity> {
 
   Optional<VehicleEntity> findByGarageIdAndRegCountryAndRegNumberNormalized(Long garageId, String regCountry, String regNumberNormalized);
 
   Optional<VehicleEntity> findByGarageIdAndVin(Long garageId, String vin);
 
+  /**
+   * @param customerId null = any vehicle, otherwise vehicles currently linked to that customer
+   * @param pattern    null = no text filter, otherwise a lower-case LIKE pattern such as {@code %abc%}
+   * @param regPattern LIKE pattern over the normalised registration; only used together with {@code pattern}
+   */
   @Query("select v from VehicleEntity v where v.garageId = :garageId"
-    + " and (:q is null or v.regNumberNormalized like concat('%', cast(:q as string), '%')"
-    + " or v.vin like concat('%', cast(:q as string), '%')"
-    + " or lower(v.make) like lower(concat('%', cast(:q as string), '%'))"
-    + " or lower(v.model) like lower(concat('%', cast(:q as string), '%')))")
-  Page<VehicleEntity> search(@Param("garageId") Long garageId, @Param("q") String q, Pageable pageable);
+    + " and (cast(:customerId as long) is null or exists (select l.id from CustomerVehicleEntity l"
+    + " where l.garageId = v.garageId and l.vehicleId = v.id and l.customerId = :customerId and l.endedAt is null))"
+    + " and (cast(:pattern as string) is null or lower(v.make) like cast(:pattern as string)"
+    + " or lower(v.model) like cast(:pattern as string) or lower(v.vin) like cast(:pattern as string)"
+    + " or v.regNumberNormalized like cast(:regPattern as string))"
+    + " order by v.id")
+  Page<VehicleEntity> filter(@Param("garageId") Long garageId, @Param("customerId") Long customerId, @Param("pattern") String pattern, @Param("regPattern") String regPattern, Pageable pageable);
 }

@@ -14,10 +14,13 @@ import com.tothemoon.entity.*;
 import com.tothemoon.enums.*;
 import com.tothemoon.mapper.QuoteMapper;
 import com.tothemoon.mapper.RequestMapper;
-import com.tothemoon.repository.QuoteRepository;
+import com.tothemoon.repository.*;
 import com.tothemoon.util.PricingCalculator;
+import com.tothemoon.util.Preconditions;
 import com.tothemoon.util.TextUtils;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -28,20 +31,30 @@ import java.security.SecureRandom;
 import java.time.Instant;
 import java.util.*;
 
-import static com.tothemoon.service.TenantData.*;
+import static com.tothemoon.util.Preconditions.*;
 
 @Service
 @Transactional
 public class RequestQuoteService {
-  private final TenantData d;
+  private final GarageRepository garages;
+  private final RequestRepository requestRepo;
+  private final RequestItemRepository requestItemRepo;
+  private final QuoteRepository qr;
+  private final QuoteItemRepository quoteItemRepo;
+  private final JobRepository jobRepo;
+  private final GarageServiceRepository catalog;
   private final RequestMapper rm;
   private final QuoteMapper qm;
-  private final QuoteRepository qr;
   private final ObjectMapper snake;
   private final String portalOrigin;
 
-  public RequestQuoteService(TenantData d, RequestMapper rm, QuoteMapper qm, QuoteRepository qr, ObjectMapper om, @Value("${garagebird.portal-origin:}") String origin) {
-    this.d = d;
+  public RequestQuoteService(GarageRepository garages, RequestRepository requestRepo, RequestItemRepository requestItemRepo, QuoteRepository qr, QuoteItemRepository quoteItemRepo, JobRepository jobRepo, GarageServiceRepository catalog, RequestMapper rm, QuoteMapper qm, ObjectMapper om, @Value("${garagebird.portal-origin:}") String origin) {
+    this.garages = garages;
+    this.requestRepo = requestRepo;
+    this.requestItemRepo = requestItemRepo;
+    this.quoteItemRepo = quoteItemRepo;
+    this.jobRepo = jobRepo;
+    this.catalog = catalog;
     this.rm = rm;
     this.qm = qm;
     this.qr = qr;
@@ -66,15 +79,15 @@ public class RequestQuoteService {
   }
 
   private List<RequestItemEntity> requestItems(long g, long id) {
-    return d.list(RequestItemEntity.class, g, " and e.requestId=:id", Map.of("id", id), " order by e.sortOrder,e.id");
+    return requestItemRepo.findByGarageIdAndRequestIdOrderBySortOrderAscIdAsc(g, id);
   }
 
   private List<QuoteItemEntity> quoteItems(long g, long id) {
-    return d.list(QuoteItemEntity.class, g, " and e.quoteId=:id", Map.of("id", id), " order by e.sortOrder,e.id");
+    return quoteItemRepo.findByGarageIdAndQuoteIdOrderBySortOrderAscIdAsc(g, id);
   }
 
   private List<QuoteEntity> quotes(long g, long id) {
-    return d.list(QuoteEntity.class, g, " and e.requestId=:id", Map.of("id", id), " order by e.version desc");
+    return qr.findByGarageIdAndRequestIdOrderByVersionDesc(g, id);
   }
 
   private QuoteEntity latest(long g, long id) {
@@ -82,7 +95,7 @@ public class RequestQuoteService {
   }
 
   private boolean hasJob(long g, long id) {
-    return !d.list(JobEntity.class, g, " and e.requestId=:id", Map.of("id", id), "").isEmpty();
+    return jobRepo.existsByGarageIdAndRequestId(g, id);
   }
 
   private boolean open(RequestEntity r) {
@@ -101,41 +114,28 @@ public class RequestQuoteService {
   }
 
   public RequestDTO getRequest(long g, long id) {
-    return requestDto(d.find(RequestEntity.class, g, id), true);
+    return requestDto(requestRepo.getOrThrow(g, id), true);
   }
 
   public PageDTO<RequestDTO> requests(long g, String search, RequestType type, RequestStatus status, String display, int p, int size) {
-    String w = "";
-    Map<String, Object> a = new HashMap<>();
-    if (type != null) {
-      w += " and e.type=:type";
-      a.put("type", type);
-    }
-    if (status != null) {
-      w += " and e.status=:status";
-      a.put("status", status);
-    }
-    if ("AWAITING_BOOKING".equals(display)) {
-      w += " and e.status=:awaiting and exists (select q.id from QuoteEntity q where q.garageId=e.garageId and q.requestId=e.id and q.status=:accepted) and not exists (select j.id from JobEntity j where j.garageId=e.garageId and j.requestId=e.id)";
-      a.put("awaiting", RequestStatus.AWAITING_CUSTOMER);
-      a.put("accepted", QuoteStatus.ACCEPTED);
-    } else if (display != null) {
+    Pageable page = pageable(p, size);
+    boolean awaitingBooking = "AWAITING_BOOKING".equals(display);
+    // displayStatus narrows the status filter; contradicting filters match nothing.
+    RequestStatus shown = awaitingBooking ? RequestStatus.AWAITING_CUSTOMER : null;
+    if (display != null && !awaitingBooking) {
       try {
-        w += " and e.status=:display";
-        a.put("display", RequestStatus.valueOf(display));
+        shown = RequestStatus.valueOf(display);
       } catch (IllegalArgumentException ex) {
         require(false, "Unknown display status");
       }
     }
-    if (search != null && !search.isBlank()) {
-      w += " and (lower(e.requestNumber) like :q or lower(cast(e.customerSnapshotJson as String)) like :q or lower(cast(e.vehicleSnapshotJson as String)) like :q)";
-      a.put("q", "%" + search.toLowerCase(Locale.ROOT) + "%");
-    }
-    return d.page(RequestEntity.class, g, w, a, " order by e.createdAt desc,e.id desc", p, size, r -> requestDto(r, false));
+    if (shown != null && status != null && shown != status) return toPage(Page.<RequestEntity>empty(page), r -> requestDto(r, false));
+    RequestStatus effective = shown != null ? shown : status;
+    return toPage(requestRepo.filter(g, type, effective, awaitingBooking, QuoteStatus.ACCEPTED, TextUtils.likePattern(search), page), r -> requestDto(r, false));
   }
 
   public RequestDTO submit(long g, RequestDTO in, RequestSource source, boolean publicView) {
-    GarageEntity garage = d.garage(g, true);
+    GarageEntity garage = garages.lockOrThrow(g);
     if (publicView && !Boolean.TRUE.equals(garage.getActive())) throw missing();
     require(in.customer() != null && (TextUtils.trimToNull(in.customer().phone()) != null || TextUtils.trimToNull(in.customer().email()) != null), "Contact required");
     require(in.vehicle() != null, "Vehicle information required");
@@ -153,18 +153,18 @@ public class RequestQuoteService {
     r.setPreferredDate(in.preferredDate());
     r.setPreferredBucket(in.preferredBucket());
     r.setCustomerNote(in.customerNote());
-    d.insert(r);
+    requestRepo.saveAndFlush(r);
     int order = 0;
     for (var item : in.items() == null ? List.<RequestDTO.RequestItemDTO>of() : in.items()) {
       String desc = TextUtils.trimToNull(item.description());
       if (item.serviceId() != null) {
-        var svc = d.find(GarageServiceEntity.class, g, item.serviceId());
+        var svc = catalog.getOrThrow(g, item.serviceId());
         if (publicView && (!Boolean.TRUE.equals(svc.getActive()) || !Boolean.TRUE.equals(svc.getVisibleOnline()) || in.type() == RequestType.BOOKING && !Boolean.TRUE.equals(svc.getBookableOnline())))
           throw missing();
         if (desc == null) desc = svc.getName();
       }
       require(desc != null, "Item description required");
-      d.insert(rm.fromItemInput(g, r.getId(), item, desc, order++));
+      requestItemRepo.saveAndFlush(rm.fromItemInput(g, r.getId(), item, desc, order++));
     }
     return requestDto(r, true);
   }
@@ -175,8 +175,8 @@ public class RequestQuoteService {
   }
 
   public RequestDTO updateRequest(long g, long id, RequestUpdateDTO in, Set<String> fields) {
-    d.garage(g, true);
-    var r = d.find(RequestEntity.class, g, id);
+    garages.lockOrThrow(g);
+    var r = requestRepo.getOrThrow(g, id);
     if (fields.contains("internalNote")) r.setInternalNote(in.internalNote());
     if (in.action() == null) return requestDto(r, true);
     switch (in.action()) {
@@ -211,41 +211,28 @@ public class RequestQuoteService {
   }
 
   public PageDTO<QuoteDTO> quotes(long g, Long requestId, QuoteStatus status, int p, int size) {
-    String w = "";
-    Map<String, Object> a = new HashMap<>();
-    if (requestId != null) {
-      w += " and e.requestId=:id";
-      a.put("id", requestId);
-    }
-    if (status != null) {
-      w += " and e.status=:status";
-      a.put("status", status);
-      if (status == QuoteStatus.PUBLISHED) {
-        w += " and e.validUntil>:now";
-        a.put("now", Instant.now());
-      }
-    }
-    return d.page(QuoteEntity.class, g, w, a, " order by e.id desc", p, size, q -> quoteDto(q, false, null));
+    Instant validAfter = status == QuoteStatus.PUBLISHED ? Instant.now() : null;
+    return toPage(qr.filter(g, requestId, status, validAfter, pageable(p, size)), q -> quoteDto(q, false, null));
   }
 
   public QuoteDTO quote(long g, long id) {
-    return quoteDto(d.find(QuoteEntity.class, g, id), true, null);
+    return quoteDto(qr.getOrThrow(g, id), true, null);
   }
 
   private void setItems(QuoteEntity q, QuoteDTO in) {
     require(in.items() != null && !in.items().isEmpty(), "Quote items required");
-    quoteItems(q.getGarageId(), q.getId()).forEach(d::delete);
+    quoteItemRepo.deleteAllAndFlush(quoteItems(q.getGarageId(), q.getId()));
     long gross = 0, net = 0, vat = 0;
     int order = 0;
     for (var i : in.items()) {
-      if (i.serviceId() != null) d.find(GarageServiceEntity.class, q.getGarageId(), i.serviceId());
+      if (i.serviceId() != null) catalog.getOrThrow(q.getGarageId(), i.serviceId());
       var x = qm.fromItemInput(q.getGarageId(), q.getId(), i, order++);
       require(x.getDescription() != null, "Description required");
       var a = PricingCalculator.line(i.unitPriceCents(), i.quantityHundredths(), i.vatRateBp());
       gross = Math.addExact(gross, a.grossCents());
       net = Math.addExact(net, a.netCents());
       vat = Math.addExact(vat, a.vatCents());
-      d.insert(x);
+      quoteItemRepo.saveAndFlush(x);
     }
     q.setSubtotalCents(net);
     q.setVatTotalCents(vat);
@@ -255,8 +242,8 @@ public class RequestQuoteService {
   }
 
   public QuoteDTO createQuote(long g, long requestId, QuoteDTO in) {
-    var garage = d.garage(g, true);
-    var r = d.find(RequestEntity.class, g, requestId);
+    var garage = garages.lockOrThrow(g);
+    var r = requestRepo.getOrThrow(g, requestId);
     conflict(open(r), "Request not open");
     var last = latest(g, requestId);
     var q = new QuoteEntity();
@@ -265,14 +252,14 @@ public class RequestQuoteService {
     q.setQuoteNumber(last == null ? "Q-" + UUID.randomUUID() : last.getQuoteNumber());
     q.setVersion(last == null ? 1 : last.getVersion() + 1);
     q.setCurrency(garage.getCurrency());
-    d.insert(q);
+    qr.saveAndFlush(q);
     setItems(q, in);
     return quoteDto(q, true, null);
   }
 
   public QuoteDTO updateQuote(long g, long id, QuoteDTO in) {
-    d.garage(g, true);
-    var q = d.find(QuoteEntity.class, g, id);
+    garages.lockOrThrow(g);
+    var q = qr.getOrThrow(g, id);
     conflict(q.getStatus() == QuoteStatus.DRAFT, "Only draft quotes can be edited");
     setItems(q, in);
     return quoteDto(q, true, null);
@@ -301,9 +288,9 @@ public class RequestQuoteService {
   }
 
   public QuoteDTO action(long g, long id, QuoteActionDTO in, String actor) {
-    d.garage(g, true);
-    var q = d.find(QuoteEntity.class, g, id);
-    var r = d.find(RequestEntity.class, g, q.getRequestId());
+    garages.lockOrThrow(g);
+    var q = qr.getOrThrow(g, id);
+    var r = requestRepo.getOrThrow(g, q.getRequestId());
     String url = null;
     switch (in.action()) {
       case PUBLISH -> {
@@ -342,14 +329,14 @@ public class RequestQuoteService {
 
   public PublicQuoteDTO publicQuote(String token, Boolean accept) {
     require(token != null && token.length() <= 128, "Invalid token");
-    var q = qr.findByPublicTokenHash(hash(token)).orElseThrow(TenantData::missing);
-    var garage = d.garage(q.getGarageId(), true);
-    q = d.find(QuoteEntity.class, garage.getId(), q.getId());
-    d.refresh(q);
+    long garageId = qr.findGarageIdByPublicTokenHash(hash(token)).orElseThrow(Preconditions::missing);
+    // Lock the garage first, then read the quote so the decision is made on its latest state.
+    var garage = garages.lockOrThrow(garageId);
+    var q = qr.findByPublicTokenHash(hash(token)).orElseThrow(Preconditions::missing);
     if (!Boolean.TRUE.equals(garage.getActive()) || !Objects.equals(q.getPublicTokenHash(), hash(token)) || q.getPublicTokenExpiresAt() == null || !q.getPublicTokenExpiresAt().isAfter(Instant.now()) || !List.of(QuoteStatus.PUBLISHED, QuoteStatus.ACCEPTED, QuoteStatus.DECLINED).contains(q.getStatus()))
       throw missing();
     if (accept != null) decision(q, accept, "PORTAL", null, null);
-    var r = d.find(RequestEntity.class, garage.getId(), q.getRequestId());
+    var r = requestRepo.getOrThrow(garage.getId(), q.getRequestId());
     var v = r.getVehicleSnapshotJson();
     String display = String.join(" ", List.of(Objects.toString(v.get("make"), ""), Objects.toString(v.get("model"), ""), Objects.toString(v.get("year"), ""))).trim();
     return qm.toPublic(q, display, quoteItems(garage.getId(), q.getId()));

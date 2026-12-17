@@ -19,6 +19,13 @@ public final class TextUtils {
   }
 
   /**
+   * Lower-case LIKE pattern {@code %text%} for a search box; null when the text is blank.
+   */
+  public static String likePattern(String search) {
+    return trimToNull(search) == null ? null : "%" + search.toLowerCase(Locale.ROOT) + "%";
+  }
+
+  /**
    * Registration normalisation: ASCII upper-case, spaces and hyphens removed. Null when blank.
    */
   public static String normalizeReg(String reg) {

@@ -1,28 +1,26 @@
 package com.tothemoon.repository;
 
 import com.tothemoon.entity.GarageServiceEntity;
-import org.springframework.data.domain.Page;
-import org.springframework.data.domain.Pageable;
-import org.springframework.data.repository.Repository;
+import com.tothemoon.enums.ServiceCategory;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 
 import java.util.List;
-import java.util.Optional;
 
-/**
- * Tenant-scoped repository. Extends the bare Repository marker (not JpaRepository) so that
- * unscoped findById / findAll / deleteById are not available by construction.
- */
-public interface GarageServiceRepository extends Repository<GarageServiceEntity, Long> {
-
-  <S extends GarageServiceEntity> S save(S entity);
-
-  Optional<GarageServiceEntity> findByGarageIdAndId(Long garageId, Long id);
-
-  boolean existsByGarageIdAndId(Long garageId, Long id);
-
-  Page<GarageServiceEntity> findByGarageId(Long garageId, Pageable pageable);
-
-  List<GarageServiceEntity> findByGarageIdAndActiveTrueOrderBySortOrderAscIdAsc(Long garageId);
+public interface GarageServiceRepository extends TenantRepository<GarageServiceEntity> {
 
   List<GarageServiceEntity> findByGarageIdAndActiveTrueAndVisibleOnlineTrueOrderBySortOrderAscIdAsc(Long garageId);
+
+  /**
+   * @param category null = any category
+   * @param filterActive when false, {@code active} is ignored (active and inactive services)
+   * @param active       the required value of the active flag when {@code filterActive} is true
+   * @param pattern  null = no text filter, otherwise a lower-case LIKE pattern such as {@code %abc%}
+   */
+  @Query("select s from GarageServiceEntity s where s.garageId = :garageId"
+    + " and (:category is null or s.category = :category)"
+    + " and (:filterActive = false or s.active = :active)"
+    + " and (cast(:pattern as string) is null or lower(s.name) like cast(:pattern as string))"
+    + " order by s.sortOrder, s.id")
+  List<GarageServiceEntity> filter(@Param("garageId") Long garageId, @Param("category") ServiceCategory category, @Param("filterActive") boolean filterActive, @Param("active") boolean active, @Param("pattern") String pattern);
 }

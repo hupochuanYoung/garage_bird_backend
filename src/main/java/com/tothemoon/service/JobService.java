@@ -9,6 +9,9 @@ import com.tothemoon.enums.*;
 import com.tothemoon.mapper.CustomerMapper;
 import com.tothemoon.mapper.JobMapper;
 import com.tothemoon.mapper.VehicleMapper;
+import com.tothemoon.repository.*;
+import com.tothemoon.util.TextUtils;
+import org.springframework.data.domain.Page;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -17,12 +20,22 @@ import java.time.LocalDate;
 import java.time.ZoneId;
 import java.util.*;
 
-import static com.tothemoon.service.TenantData.*;
+import static com.tothemoon.util.Preconditions.*;
 
 @Service
 @Transactional
 public class JobService {
-  private final TenantData d;
+  private final GarageRepository garages;
+  private final JobRepository jobs;
+  private final JobItemRepository jobItems;
+  private final JobStatusChangeRepository changes;
+  private final CustomerRepository customers;
+  private final VehicleRepository vehicles;
+  private final GarageServiceRepository catalog;
+  private final RequestRepository requests;
+  private final RequestItemRepository requestItems;
+  private final QuoteRepository quotes;
+  private final QuoteItemRepository quoteItems;
   private final GarageService gs;
   private final ProfileService profiles;
   private final JobMapper jm;
@@ -30,8 +43,18 @@ public class JobService {
   private final VehicleMapper vm;
   private final ObjectMapper om;
 
-  public JobService(TenantData d, GarageService gs, ProfileService profiles, JobMapper jm, CustomerMapper cm, VehicleMapper vm, ObjectMapper om) {
-    this.d = d;
+  public JobService(GarageRepository garages, JobRepository jobs, JobItemRepository jobItems, JobStatusChangeRepository changes, CustomerRepository customers, VehicleRepository vehicles, GarageServiceRepository catalog, RequestRepository requests, RequestItemRepository requestItems, QuoteRepository quotes, QuoteItemRepository quoteItems, GarageService gs, ProfileService profiles, JobMapper jm, CustomerMapper cm, VehicleMapper vm, ObjectMapper om) {
+    this.garages = garages;
+    this.jobs = jobs;
+    this.jobItems = jobItems;
+    this.changes = changes;
+    this.customers = customers;
+    this.vehicles = vehicles;
+    this.catalog = catalog;
+    this.requests = requests;
+    this.requestItems = requestItems;
+    this.quotes = quotes;
+    this.quoteItems = quoteItems;
     this.gs = gs;
     this.profiles = profiles;
     this.jm = jm;
@@ -57,56 +80,28 @@ public class JobService {
   }
 
   private List<JobItemEntity> items(long g, long id) {
-    return d.list(JobItemEntity.class, g, " and e.jobId=:id", Map.of("id", id), " order by e.sortOrder,e.id");
+    return jobItems.findByGarageIdAndJobIdOrderBySortOrderAscIdAsc(g, id);
   }
 
   private JobDTO map(JobEntity j, boolean detail) {
     long g = j.getGarageId();
-    return jm.toDto(j, items(g, j.getId()), detail ? d.list(JobStatusChangeEntity.class, g, " and e.jobId=:id", Map.of("id", j.getId()), " order by e.changedAt,e.id") : List.of(), detail);
+    return jm.toDto(j, items(g, j.getId()), detail ? changes.findByGarageIdAndJobIdOrderByChangedAtAscIdAsc(g, j.getId()) : List.of(), detail);
   }
 
   public JobDTO get(long g, long id) {
-    return map(d.find(JobEntity.class, g, id), true);
+    return map(jobs.getOrThrow(g, id), true);
   }
 
   public PageDTO<JobDTO> jobs(long g, LocalDate date, LocalDate from, LocalDate to, List<JobStage> stage, Long customer, Long vehicle, String search, int p, int size) {
     require(date == null || from == null && to == null, "date and range are exclusive");
     require(from == null || to == null || !from.isAfter(to), "Invalid dates");
-    String w = "";
-    Map<String, Object> a = new HashMap<>();
-    if (date != null) {
-      w += " and e.scheduledDate=:date";
-      a.put("date", date);
-    }
-    if (from != null) {
-      w += " and e.scheduledDate>=:from";
-      a.put("from", from);
-    }
-    if (to != null) {
-      w += " and e.scheduledDate<=:to";
-      a.put("to", to);
-    }
-    if (stage != null && !stage.isEmpty()) {
-      w += " and e.stage in :stage";
-      a.put("stage", stage);
-    }
-    if (customer != null) {
-      w += " and e.customerId=:customer";
-      a.put("customer", customer);
-    }
-    if (vehicle != null) {
-      w += " and e.vehicleId=:vehicle";
-      a.put("vehicle", vehicle);
-    }
-    if (search != null && !search.isBlank()) {
-      w += " and (lower(e.jobNumber) like :q or lower(cast(e.customerSnapshotJson as String)) like :q or lower(cast(e.vehicleSnapshotJson as String)) like :q or exists (select c.id from CustomerEntity c where c.garageId=e.garageId and c.id=e.customerId and (lower(c.name) like :q or c.phone like :q)) or exists (select v.id from VehicleEntity v where v.garageId=e.garageId and v.id=e.vehicleId and (lower(v.regNumber) like :q or lower(v.make) like :q or lower(v.model) like :q)))";
-      a.put("q", "%" + search.toLowerCase(Locale.ROOT) + "%");
-    }
     // Batch items for the page instead of fetching them individually.
-    PageDTO<JobEntity> rows = d.page(JobEntity.class, g, w, a, " order by e.scheduledDate desc nulls last,e.id desc", p, size, java.util.function.Function.identity());
-    if (rows.items().isEmpty()) return new PageDTO<>(List.of(), p, size, rows.totalElements(), rows.totalPages());
-    Map<Long, List<JobItemEntity>> grouped = d.list(JobItemEntity.class, g, " and e.jobId in :ids", Map.of("ids", rows.items().stream().map(JobEntity::getId).toList()), " order by e.sortOrder,e.id").stream().collect(java.util.stream.Collectors.groupingBy(JobItemEntity::getJobId));
-    return new PageDTO<>(rows.items().stream().map(j -> jm.toDto(j, grouped.getOrDefault(j.getId(), List.of()), List.of(), false)).toList(), p, size, rows.totalElements(), rows.totalPages());
+    Collection<JobStage> stages = stage == null || stage.isEmpty() ? EnumSet.allOf(JobStage.class) : stage;
+    Page<JobEntity> rows = jobs.filter(g, date, from, to, stages, customer, vehicle, TextUtils.likePattern(search), pageable(p, size));
+    PageDTO<JobEntity> base = toPage(rows, java.util.function.Function.identity());
+    if (base.items().isEmpty()) return new PageDTO<>(List.of(), p, size, base.totalElements(), base.totalPages());
+    Map<Long, List<JobItemEntity>> grouped = jobItems.findByGarageIdAndJobIdInOrderBySortOrderAscIdAsc(g, base.items().stream().map(JobEntity::getId).toList()).stream().collect(java.util.stream.Collectors.groupingBy(JobItemEntity::getJobId));
+    return new PageDTO<>(base.items().stream().map(j -> jm.toDto(j, grouped.getOrDefault(j.getId(), List.of()), List.of(), false)).toList(), p, size, base.totalElements(), base.totalPages());
   }
 
   private void log(JobEntity j, JobStage from, JobStage to, String actor, String note) {
@@ -118,7 +113,7 @@ public class JobService {
     e.setChangedBy(actor);
     e.setNote(note);
     e.setChangedAt(Instant.now());
-    d.insert(e);
+    changes.saveAndFlush(e);
   }
 
   private void overNote(JobEntity j, boolean over, String reason) {
@@ -127,7 +122,7 @@ public class JobService {
   }
 
   private void itemCheck(long g, JobItemEntity x) {
-    if (x.getServiceId() != null) d.find(GarageServiceEntity.class, g, x.getServiceId());
+    if (x.getServiceId() != null) catalog.getOrThrow(g, x.getServiceId());
     require(x.getDescription() != null && !x.getDescription().isBlank() && x.getQuantityHundredths() > 0, "Invalid item");
     require(x.getUnitPriceCents() == null || x.getUnitPriceCents() >= 0, "Price must be nonnegative");
     require(x.getVatRateBp() == null || x.getVatRateBp() >= 0, "Invalid VAT");
@@ -137,7 +132,7 @@ public class JobService {
     require((value == null) == (unit == null), "Mileage and unit must be paired");
     if (value == null) return;
     require(value >= 0, "Invalid mileage");
-    VehicleEntity v = d.find(VehicleEntity.class, j.getGarageId(), j.getVehicleId());
+    VehicleEntity v = vehicles.getOrThrow(j.getGarageId(), j.getVehicleId());
     conflict(v.getLastOdometerValue() == null || v.getLastOdometerUnit() == unit && value >= v.getLastOdometerValue(), "Mileage correction requires manual review");
     j.setOdometerValue(value);
     j.setOdometerUnit(unit);
@@ -146,7 +141,7 @@ public class JobService {
   }
 
   public Creation create(long g, CreateJobDTO in, String key, String actor, boolean overPermission) {
-    GarageEntity garage = d.garage(g, true);
+    GarageEntity garage = garages.lockOrThrow(g);
     String fingerprint;
     try {
       fingerprint = RequestQuoteService.hash(om.writeValueAsString(in));
@@ -154,7 +149,7 @@ public class JobService {
       throw new IllegalArgumentException("Invalid job input");
     }
     if (in.requestId() != null) {
-      var existing = d.list(JobEntity.class, g, " and e.requestId=:id", Map.of("id", in.requestId()), "").stream().findFirst();
+      var existing = jobs.findByGarageIdAndRequestId(g, in.requestId());
       if (existing.isPresent()) {
         conflict(Objects.equals(existing.get().getCreationFingerprint(), fingerprint), "Request already converted");
         return new Creation(map(existing.get(), true), false);
@@ -162,7 +157,7 @@ public class JobService {
     } else require(key != null && !key.isBlank() && key.length() <= 128, "Idempotency-Key required");
     if (key != null) {
       require(!key.isBlank() && key.length() <= 128, "Invalid Idempotency-Key");
-      var existing = d.list(JobEntity.class, g, " and e.idempotencyKey=:key", Map.of("key", key), "").stream().findFirst();
+      var existing = jobs.findByGarageIdAndIdempotencyKey(g, key);
       if (existing.isPresent()) {
         conflict(fingerprint.equals(existing.get().getCreationFingerprint()), "Idempotency-Key reused with different input");
         return new Creation(map(existing.get(), true), false);
@@ -175,19 +170,19 @@ public class JobService {
     require(!over || overPermission, "Over-capacity requires administrator");
     if (booking) gs.checkBooking(garage, in.scheduledDate(), in.scheduledBucket(), null, over, in.overCapacityReason());
     require((in.customerId() == null) == (in.newCustomer() != null) && (in.vehicleId() == null) == (in.newVehicle() != null), "Select or create a customer and vehicle");
-    RequestEntity r = in.requestId() == null ? null : d.find(RequestEntity.class, g, in.requestId());
-    QuoteEntity q = in.acceptedQuoteId() == null ? null : d.find(QuoteEntity.class, g, in.acceptedQuoteId());
+    RequestEntity r = in.requestId() == null ? null : requests.getOrThrow(g, in.requestId());
+    QuoteEntity q = in.acceptedQuoteId() == null ? null : quotes.getOrThrow(g, in.acceptedQuoteId());
     if (r != null) {
       conflict(!List.of(RequestStatus.CLOSED, RequestStatus.SPAM, RequestStatus.CONVERTED).contains(r.getStatus()), "Request not open");
       if (q == null)
-        conflict(d.list(QuoteEntity.class, g, " and e.requestId=:id and e.status=:s", Map.of("id", r.getId(), "s", QuoteStatus.ACCEPTED), "").isEmpty(), "Use accepted quote");
+        conflict(!quotes.existsByGarageIdAndRequestIdAndStatus(g, r.getId(), QuoteStatus.ACCEPTED), "Use accepted quote");
       require(in.items() == null || in.items().isEmpty(), "Converted request items are copied");
     }
     if (q != null)
       conflict(r != null && Objects.equals(r.getId(), q.getRequestId()) && q.getStatus() == QuoteStatus.ACCEPTED, "Accepted quote mismatch");
-    CustomerEntity c = in.customerId() != null ? d.find(CustomerEntity.class, g, in.customerId()) : profiles.createCustomer(g, in.newCustomer());
+    CustomerEntity c = in.customerId() != null ? customers.getOrThrow(g, in.customerId()) : profiles.createCustomer(g, in.newCustomer());
     conflict(c.getArchivedAt() == null, "Customer is archived");
-    VehicleEntity v = in.vehicleId() != null ? d.find(VehicleEntity.class, g, in.vehicleId()) : profiles.createVehicle(g, in.newVehicle());
+    VehicleEntity v = in.vehicleId() != null ? vehicles.getOrThrow(g, in.vehicleId()) : profiles.createVehicle(g, in.newVehicle());
     JobEntity j = new JobEntity();
     j.setGarageId(g);
     j.setCustomerId(c.getId());
@@ -208,10 +203,10 @@ public class JobService {
     j.setIdempotencyKey(key == null ? "request:" + in.requestId() : key);
     j.setCreationFingerprint(fingerprint);
     overNote(j, over, in.overCapacityReason());
-    d.insert(j);
+    jobs.saveAndFlush(j);
     int order = 0;
     if (q != null) {
-      for (var x : d.list(QuoteItemEntity.class, g, " and e.quoteId=:id", Map.of("id", q.getId()), " order by e.sortOrder,e.id")) {
+      for (var x : quoteItems.findByGarageIdAndQuoteIdOrderBySortOrderAscIdAsc(g, q.getId())) {
         var i = new JobItemEntity();
         i.setGarageId(g);
         i.setJobId(j.getId());
@@ -223,10 +218,10 @@ public class JobService {
         i.setUnitPriceCents(x.getUnitPriceCents());
         i.setVatRateBp(x.getVatRateBp());
         i.setSortOrder(order++);
-        d.insert(i);
+        jobItems.saveAndFlush(i);
       }
     } else if (r != null) {
-      for (var x : d.list(RequestItemEntity.class, g, " and e.requestId=:id", Map.of("id", r.getId()), " order by e.sortOrder,e.id")) {
+      for (var x : requestItems.findByGarageIdAndRequestIdOrderBySortOrderAscIdAsc(g, r.getId())) {
         var i = new JobItemEntity();
         i.setGarageId(g);
         i.setJobId(j.getId());
@@ -234,7 +229,7 @@ public class JobService {
         i.setDescription(x.getDescription());
         i.setQuantityHundredths(x.getQuantityHundredths());
         i.setSortOrder(order++);
-        d.insert(i);
+        jobItems.saveAndFlush(i);
       }
       if (order == 0 && r.getCustomerNote() != null) {
         var i = new JobItemEntity();
@@ -242,7 +237,7 @@ public class JobService {
         i.setJobId(j.getId());
         i.setDescription(r.getCustomerNote());
         i.setSortOrder(order++);
-        d.insert(i);
+        jobItems.saveAndFlush(i);
       }
     } else {
       require(in.items() != null && !in.items().isEmpty(), "Job items required");
@@ -250,7 +245,7 @@ public class JobService {
         require(x.id() == null && (x.operation() == null || x.operation() == JobItemOperation.ADD), "Only ADD on creation");
         var i = jm.fromItemInput(g, j.getId(), x, order++);
         itemCheck(g, i);
-        d.insert(i);
+        jobItems.saveAndFlush(i);
       }
     }
     if (!booking) mileage(j, in.odometerValue(), in.odometerUnit());
@@ -264,8 +259,8 @@ public class JobService {
   }
 
   public JobDTO update(long g, long id, JobDTO in, Set<String> fields) {
-    d.garage(g, true);
-    var j = d.find(JobEntity.class, g, id);
+    garages.lockOrThrow(g);
+    var j = jobs.getOrThrow(g, id);
     conflict(j.getStage() != JobStage.COLLECTED, "Collected job is read-only");
     if (fields.contains("estimatedMinutes")) j.setEstimatedMinutes(in.estimatedMinutes());
     if (fields.contains("customerNote")) j.setCustomerNote(in.customerNote());
@@ -274,8 +269,8 @@ public class JobService {
   }
 
   public JobDTO reschedule(long g, long id, JobScheduleDTO in, boolean overPermission) {
-    var garage = d.garage(g, true);
-    var j = d.find(JobEntity.class, g, id);
+    var garage = garages.lockOrThrow(g);
+    var j = jobs.getOrThrow(g, id);
     conflict(j.getStage() == JobStage.BOOKED, "Only booked jobs can be rescheduled");
     boolean over = yes(in.allowOverCapacity());
     require(!over || overPermission, "Over-capacity requires administrator");
@@ -287,8 +282,8 @@ public class JobService {
   }
 
   public JobDTO stage(long g, long id, JobStageDTO in, String actor, boolean overPermission) {
-    var garage = d.garage(g, true);
-    var j = d.find(JobEntity.class, g, id);
+    var garage = garages.lockOrThrow(g);
+    var j = jobs.getOrThrow(g, id);
     var from = j.getStage();
     var to = in.targetStage();
     if (from == to) return map(j, true);
@@ -314,8 +309,8 @@ public class JobService {
       var live = items(g, id).stream().filter(x -> x.getStatus() != JobItemStatus.CANCELLED).toList();
       conflict(!live.isEmpty() && live.stream().allMatch(x -> x.getStatus() == JobItemStatus.COMPLETED && x.getUnitPriceCents() != null && x.getVatRateBp() != null), "Complete and price all active items");
       j.setFinalPriceCents(jm.pricedTotal(live));
-      if (live.stream().anyMatch(x -> x.getServiceId() != null && d.find(GarageServiceEntity.class, g, x.getServiceId()).getCategory() == ServiceCategory.SERVICING)) {
-        var v = d.find(VehicleEntity.class, g, j.getVehicleId());
+      if (live.stream().anyMatch(x -> x.getServiceId() != null && catalog.getOrThrow(g, x.getServiceId()).getCategory() == ServiceCategory.SERVICING)) {
+        var v = vehicles.getOrThrow(g, j.getVehicleId());
         LocalDate now = LocalDate.now(ZoneId.of(garage.getTimezone()));
         if (v.getLastServiceDate() == null || v.getLastServiceDate().isBefore(now)) v.setLastServiceDate(now);
       }
@@ -326,8 +321,8 @@ public class JobService {
   }
 
   public JobDTO updateItems(long g, long id, List<JobDTO.JobItemDTO> in) {
-    d.garage(g, true);
-    var j = d.find(JobEntity.class, g, id);
+    garages.lockOrThrow(g);
+    var j = jobs.getOrThrow(g, id);
     conflict(!List.of(JobStage.READY, JobStage.COLLECTED, JobStage.CANCELLED, JobStage.NO_SHOW).contains(j.getStage()), "Job items are read-only");
     int order = items(g, id).stream().mapToInt(JobItemEntity::getSortOrder).max().orElse(0) + 1;
     for (var x : in) {
@@ -337,11 +332,11 @@ public class JobService {
           require(x.id() == null, "ADD cannot include id");
           var i = jm.fromItemInput(g, id, x, order++);
           itemCheck(g, i);
-          d.insert(i);
+          jobItems.saveAndFlush(i);
         }
         case UPDATE, CANCEL -> {
           require(x.id() != null, "Item id required");
-          var i = d.find(JobItemEntity.class, g, x.id());
+          var i = jobItems.getOrThrow(g, x.id());
           if (!Objects.equals(i.getJobId(), id)) throw missing();
           conflict(i.getStatus() != JobItemStatus.CANCELLED, "Cancelled item cannot be modified");
           if (x.operation() == JobItemOperation.CANCEL) {
@@ -363,11 +358,11 @@ public class JobService {
   }
 
   public DashboardDTO dashboard(long g) {
-    var garage = d.garage(g, false);
+    var garage = garages.getOrThrow(g);
     var today = LocalDate.now(ZoneId.of(garage.getTimezone()));
-    var rs = d.list(RequestEntity.class, g);
-    var qs = d.list(QuoteEntity.class, g);
-    var js = d.list(JobEntity.class, g);
+    var rs = requests.findAllByGarageIdOrderByIdAsc(g);
+    var qs = quotes.findAllByGarageIdOrderByIdAsc(g);
+    var js = jobs.findAllByGarageIdOrderByIdAsc(g);
     var pending = Set.of(RequestStatus.PENDING, RequestStatus.IN_REVIEW);
     var booked = js.stream().filter(j -> j.getScheduledDate() != null && !List.of(JobStage.CANCELLED, JobStage.NO_SHOW).contains(j.getStage())).toList();
     return new DashboardDTO((int) rs.stream().filter(r -> r.getType() == RequestType.BOOKING && pending.contains(r.getStatus())).count(), (int) rs.stream().filter(r -> r.getType() == RequestType.QUOTE && pending.contains(r.getStatus())).count(), (int) qs.stream().filter(q -> q.getStatus() == QuoteStatus.PUBLISHED && q.getValidUntil() != null && q.getValidUntil().isAfter(Instant.now())).count(), (int) qs.stream().filter(q -> q.getStatus() == QuoteStatus.ACCEPTED && js.stream().noneMatch(j -> Objects.equals(j.getQuoteId(), q.getId())) && rs.stream().anyMatch(r -> Objects.equals(r.getId(), q.getRequestId()) && r.getStatus() == RequestStatus.AWAITING_CUSTOMER)).count(), (int) booked.stream().filter(j -> today.equals(j.getScheduledDate())).count(), (int) booked.stream().filter(j -> today.plusDays(1).equals(j.getScheduledDate())).count(), (int) booked.stream().filter(j -> j.getStage() == JobStage.BOOKED && !j.getScheduledDate().isAfter(today)).count(), count(js, JobStage.IN_PROGRESS), count(js, JobStage.ON_HOLD), count(js, JobStage.READY));

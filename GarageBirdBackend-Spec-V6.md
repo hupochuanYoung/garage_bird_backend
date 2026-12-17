@@ -21,7 +21,7 @@
 - GARAGE_SERVICE 是目录模板；REQUEST_ITEM、QUOTE_ITEM、JOB_ITEM 是分别独立的需求、报价和实际维修条目。允许自定义项目且不自动加入服务目录。
 - 预约只使用日期、上午/下午/不限时段；不精确分配工位。生命周期由 JOB_STATUS_CHANGE 记录。Dashboard 从现有资源派生。
 - 不设计 SMS、自动通知、提醒配置、营销发送、发送队列、供应商回执或任何相关模块；联系客户由员工自行完成。保留电话、邮件、NCT 日期和保养日期等基础业务信息。
-- 不设计 TASK、APPOINTMENT、GARAGE_BAY、INVOICE、PAYMENT、库存、复杂排班、平台统一客户账户。员工认证及租户身份沿用现有机制；没有可用机制时不得暴露无鉴权员工 API，列为上线阻碍。
+- 不设计 TASK、APPOINTMENT、GARAGE_BAY、INVOICE、PAYMENT、库存、复杂排班、平台统一客户账户。员工 API 的访问控制统一由 AOP 切面实现（见第 12 节）；第一阶段切面放行全部请求并固定当前用户为 test，真实认证与租户角色校验属于上线阻碍，须在切面内补齐。
 
 ## 3. 数据库命名与字段约定
 
@@ -568,7 +568,7 @@ N=NOT NULL；Y=nullable；N=value=非空且有默认值。ID、时间、编号�
 | `job_id` | `BIGINT` | `N` | FK JOB |
 | `from_stage` | `ENUM` | `Y` | JobStage 初次事件为 NULL |
 | `to_stage` | `ENUM` | `N` | JobStage |
-| `changed_by` | `STRING(128)` | `N` | 现有认证主体 ID 或 SYSTEM |
+| `changed_by` | `STRING(128)` | `N` | 当前用户名（第一阶段固定为 test）或 SYSTEM |
 | `note` | `TEXT` | `Y` | 事件备注 |
 | `changed_at` | `INSTANT` | `N` | 实际事件时间 |
 
@@ -712,7 +712,7 @@ REQUEST.customer_snapshot_json / vehicle_snapshot_json 为提交时原始业务�
 - REISSUE_LINK 仅当前 PUBLISHED 有效版本允许；生成新 hash，旧链接立即失效。接受或拒绝要验证 token、有效期、当前版本、状态和租户，事务锁定。相同已完成意图重复调用返回同一决策结果，冲突决策返回 409；过期/失效 token 返回 404，不暴露资源是否存在。已接受的有效链接可在 token 到期前查看结果，但不能改决定。
 - PUBLISH/REISSUE_LINK 一次性秘密响应不做明文持久化；若发布已成功但响应丢失，普通重试不自动重新发 token，员工明确执行 REISSUE_LINK。状态变更和工单创建要幂等；关联 REQUEST 的 JOB 唯一键防重复，同一请求重试不产生多单。直接到店/电话预约必须带 Idempotency-Key；JOB 持久化 key 与规范化请求 SHA-256 指纹，(garage_id,idempotency_key) 非空唯一。相同 key+fingerprint 在权限校验后返回已创建 JOB（200）；不同 fingerprint 返回 409。创建及重试检查在同一事务。
 - 公开 API 限流、防垃圾、输入校验；只暴露 active garage 的必要信息、公开目录和脱敏报价。公开 REQUEST 不返回内部 ID 或客户匹配结果；没有公开 JOB 查询接口。
-- 员工权限以既有认证为基础。URL garageId 不构成授权；每次读取/修改均应用租户范围。设置、超容量和代录决策须有对应权限。没有认证实现的接口不得视为可上线。
+- 员工权限由 AOP 切面统一判断，Controller 与 Service 不写鉴权代码。URL garageId 不构成授权；每次读取/修改均应用租户范围。设置、超容量和代录决策须有对应权限。第一阶段（开发）：切面放行全部员工 API，当前用户固定为 test 且视为所有 garage 的管理员；接入真实认证前不得上线。
 
 ## 10. 全部 14 表测试数据（JSON fixture）
 
@@ -2149,9 +2149,9 @@ com/tothemoon/
 ```
 
 - Entity 显式映射表列；EnumType.STRING；FK 默认 LAZY。复合 FK 同一列不可重复 writable 映射。使用现有 Hibernate/JSON 支持，禁止双重 JSON 编码。生产 schema validate，而不是 ddl-auto=update。
-- Repository 所有业务查询必须带 garageId；稳定分页，按列表字段 projection 或明确预加载，避免 N+1。
+- Repository 所有业务查询必须带 garageId；稳定分页，按列表字段 projection 或明确预加载，避免 N+1。所有 SQL/JPQL（含动态过滤、分页、悲观锁）只写在 Repository 层，Service 不得出现查询字符串或 EntityManager；租户 Repository 继承 TenantRepository，不暴露无租户范围的 findById/findAll。
 - Service 持有事务、锁、容量、状态机、金额计算和业务校验；Mapper 只做转换。禁止把业务操作写成直接修改状态字段的表 CRUD。
-- Controller 校验入参，解析认证主体与租户权限，调用应用 Service，输出 DTO。错误统一 ProblemDetail（若 Spring 版本不支持使用既有等价格式）。
+- Controller 校验入参，调用应用 Service，输出 DTO；不处理认证与权限。员工接口用 @RequireStaff（garage 成员）或 @RequireGarageAdmin（garage 管理员）标注，由 AccessAspect 按 garageId 路径参数统一检查，并通过 CurrentUser 提供当前用户名与管理员标记；公开接口（/api/v1/public）不使用 AOP，仅有限流拦截器。错误统一 ProblemDetail（若 Spring 版本不支持使用既有等价格式）。
 - 开发阶段无需兼容旧数据、旧 API 或旧 DTO；只有明确可丢弃的 dev/test 数据库才允许重建。不要执行生产删除操作。
 - 不创建通知、发送任务、供应商集成或其他超出范围的类；本期没有自动联系客户行为。
 
@@ -2159,7 +2159,7 @@ com/tothemoon/
 
 ### 12.1 路由和返回约定
 
-员工 API 路径前缀为 /api/v1/garages/{garageId}；以下员工路径为相对前缀。公开 API 前缀为 /api/v1/public。现有认证实现独立于 44 个业务端点；如没有员工身份机制，必须报告阻碍而非新增未授权公开接口。
+员工 API 路径前缀为 /api/v1/garages/{garageId}；以下员工路径为相对前缀。公开 API 前缀为 /api/v1/public。访问控制由 AccessAspect 统一实现、独立于 44 个业务端点；第一阶段放行全部员工 API 并固定用户 test，接入真实认证前不得上线。
 
 所有 query/path 参数均强类型，不另设 DTO。分页 page 默认 0，size 默认 20、最大 100。默认排序确定且以 id 破除并列；列表不根据请求任意展开内部字段。日期区间含首尾，可用性最大查询 90 天；jobs 过滤 stage 支持逗号分隔，date 与 from/to 互斥。请求体及响应使用 application/json；无 body 返回 204。201 返回 Location（公开请求无可访问的资源详情时不返回 Location）。错误 application/problem+json，400 输入错误，401 无认证，403 无操作权限，404 未找到/跨租户，409 并发、状态或容量冲突。
 
