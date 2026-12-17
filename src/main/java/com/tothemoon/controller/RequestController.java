@@ -5,7 +5,6 @@ import com.tothemoon.config.PatchBody;
 import com.tothemoon.config.StaffAccess;
 import com.tothemoon.dto.common.PageDTO;
 import com.tothemoon.dto.request.RequestDTO;
-import com.tothemoon.dto.request.RequestInputDTO;
 import com.tothemoon.dto.request.RequestUpdateDTO;
 import com.tothemoon.enums.RequestSource;
 import com.tothemoon.enums.RequestStatus;
@@ -44,7 +43,7 @@ public class RequestController {
 
   @PostMapping("")
   @ResponseStatus(HttpStatus.CREATED)
-  public RequestDTO submit(@PathVariable long garageId, HttpServletRequest request, @RequestParam(defaultValue = "APP") RequestSource source, @Valid @RequestBody RequestInputDTO in) {
+  public RequestDTO submit(@PathVariable long garageId, HttpServletRequest request, @RequestParam(defaultValue = "APP") RequestSource source, @Valid @RequestBody RequestDTO in) {
     access.require(request, garageId);
     TenantData.require(source != RequestSource.WEBSITE, "Website source is reserved");
     return service.submit(garageId, in, source, false);

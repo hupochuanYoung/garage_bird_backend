@@ -4,7 +4,6 @@ import com.tothemoon.dto.portal.PublicQuoteDTO;
 import com.tothemoon.dto.portal.PublicQuoteDTO.PublicQuoteItemDTO;
 import com.tothemoon.dto.quote.QuoteDTO;
 import com.tothemoon.dto.quote.QuoteDTO.QuoteItemDTO;
-import com.tothemoon.dto.quote.QuoteInputDTO.QuoteItemInputDTO;
 import com.tothemoon.entity.QuoteEntity;
 import com.tothemoon.entity.QuoteItemEntity;
 import com.tothemoon.util.PricingCalculator;
@@ -31,7 +30,7 @@ public class QuoteMapper {
     return new PublicQuoteDTO(q.getQuoteNumber(), vehicleDisplay, q.getCurrency(), q.getCustomerNote(), q.getVersion(), q.getStatus(), items.stream().map(this::toPublicItemDto).toList(), q.getSubtotalCents(), q.getVatTotalCents(), q.getTotalCents(), q.getValidUntil());
   }
 
-  public QuoteItemEntity fromItemInput(Long garageId, Long quoteId, QuoteItemInputDTO in, int sortOrder) {
+  public QuoteItemEntity fromItemInput(Long garageId, Long quoteId, QuoteItemDTO in, int sortOrder) {
     QuoteItemEntity i = new QuoteItemEntity();
     i.setGarageId(garageId);
     i.setQuoteId(quoteId);

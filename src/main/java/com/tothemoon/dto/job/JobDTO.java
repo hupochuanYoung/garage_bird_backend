@@ -5,6 +5,7 @@ import com.tothemoon.dto.common.ContactDTO;
 import com.tothemoon.dto.common.VehicleIdentityDTO;
 import com.tothemoon.enums.*;
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.Positive;
 import jakarta.validation.constraints.PositiveOrZero;
 
 import java.time.Instant;
@@ -40,18 +41,24 @@ public record JobDTO(
   @Valid List<JobItemDTO> items,
   @Valid List<JobStatusChangeDTO> timeline
 ) {
+  /**
+   * Response item and PATCH /items request item.
+   * On input: id targets an existing item (UPDATE/CANCEL); lineTotalCents and status are ignored.
+   * operation is input-only and omitted from responses.
+   */
   public record JobItemDTO(
     Long id,
     Long serviceId,
-    Long unitPriceCents,
+    @PositiveOrZero Long unitPriceCents,
     Long lineTotalCents,
     String description,
     String note,
     JobItemType itemType,
-    Integer quantityHundredths,
-    Integer vatRateBp,
+    @Positive Integer quantityHundredths,
+    @PositiveOrZero Integer vatRateBp,
     ItemUnit unit,
-    JobItemStatus status
+    JobItemStatus status,
+    @JsonInclude(JsonInclude.Include.NON_NULL) JobItemOperation operation
   ) {
   }
 

@@ -247,7 +247,7 @@ public class JobService {
     } else {
       require(in.items() != null && !in.items().isEmpty(), "Job items required");
       for (var x : in.items()) {
-        require(x.itemId() == null && (x.operation() == null || x.operation() == JobItemOperation.ADD), "Only ADD on creation");
+        require(x.id() == null && (x.operation() == null || x.operation() == JobItemOperation.ADD), "Only ADD on creation");
         var i = jm.fromItemInput(g, j.getId(), x, order++);
         itemCheck(g, i);
         d.insert(i);
@@ -263,7 +263,7 @@ public class JobService {
     return new Creation(map(j, true), true);
   }
 
-  public JobDTO update(long g, long id, UpdateJobDTO in, Set<String> fields) {
+  public JobDTO update(long g, long id, JobDTO in, Set<String> fields) {
     d.garage(g, true);
     var j = d.find(JobEntity.class, g, id);
     conflict(j.getStage() != JobStage.COLLECTED, "Collected job is read-only");
@@ -325,7 +325,7 @@ public class JobService {
     return map(j, true);
   }
 
-  public JobDTO updateItems(long g, long id, List<JobItemInputDTO> in) {
+  public JobDTO updateItems(long g, long id, List<JobDTO.JobItemDTO> in) {
     d.garage(g, true);
     var j = d.find(JobEntity.class, g, id);
     conflict(!List.of(JobStage.READY, JobStage.COLLECTED, JobStage.CANCELLED, JobStage.NO_SHOW).contains(j.getStage()), "Job items are read-only");
@@ -334,14 +334,14 @@ public class JobService {
       require(x.operation() != null, "Explicit item operation required");
       switch (x.operation()) {
         case ADD -> {
-          require(x.itemId() == null, "ADD cannot include itemId");
+          require(x.id() == null, "ADD cannot include id");
           var i = jm.fromItemInput(g, id, x, order++);
           itemCheck(g, i);
           d.insert(i);
         }
         case UPDATE, CANCEL -> {
-          require(x.itemId() != null, "itemId required");
-          var i = d.find(JobItemEntity.class, g, x.itemId());
+          require(x.id() != null, "Item id required");
+          var i = d.find(JobItemEntity.class, g, x.id());
           if (!Objects.equals(i.getJobId(), id)) throw missing();
           conflict(i.getStatus() != JobItemStatus.CANCELLED, "Cancelled item cannot be modified");
           if (x.operation() == JobItemOperation.CANCEL) {

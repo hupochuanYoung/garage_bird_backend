@@ -1,7 +1,8 @@
 package com.tothemoon.dto.job;
 
-import com.tothemoon.dto.customer.CustomerInputDTO;
-import com.tothemoon.dto.vehicle.VehicleInputDTO;
+import com.tothemoon.dto.customer.CustomerDTO;
+import com.tothemoon.dto.job.JobDTO.JobItemDTO;
+import com.tothemoon.dto.vehicle.VehicleDTO;
 import com.tothemoon.enums.BookingBucket;
 import com.tothemoon.enums.JobCreateMode;
 import com.tothemoon.enums.OdometerUnit;
@@ -18,11 +19,11 @@ public record CreateJobDTO(
   Long acceptedQuoteId,
   Long customerId,
   Long vehicleId,
-  @Valid CustomerInputDTO newCustomer,
-  @Valid VehicleInputDTO newVehicle,
+  @Valid CustomerDTO newCustomer,
+  @Valid VehicleDTO newVehicle,
   LocalDate scheduledDate,
   BookingBucket scheduledBucket,
-  @Valid List<JobItemInputDTO> items,
+  @Valid List<JobItemDTO> items,
   @PositiveOrZero Integer estimatedMinutes,
   @PositiveOrZero Integer odometerValue,
   OdometerUnit odometerUnit,

@@ -1,10 +1,8 @@
 package com.tothemoon.service;
 
 import com.tothemoon.dto.garage.GarageClosureDTO;
-import com.tothemoon.dto.garage.GarageClosureInputDTO;
 import com.tothemoon.dto.garage.GarageDTO;
 import com.tothemoon.dto.garage.GarageDTO.BusinessHoursDTO;
-import com.tothemoon.dto.garage.GarageInputDTO;
 import com.tothemoon.dto.portal.AvailabilityDTO;
 import com.tothemoon.dto.portal.PublicGarageDTO;
 import com.tothemoon.entity.*;
@@ -55,7 +53,7 @@ public class GarageService {
     return d.list(JobEntity.class, g, " and e.stage=:stage", Map.of("stage", JobStage.BOOKED), "");
   }
 
-  public GarageDTO update(long g, GarageInputDTO in, Set<String> fields) {
+  public GarageDTO update(long g, GarageDTO in, Set<String> fields) {
     GarageEntity e = d.garage(g, true);
     if (fields.contains("name")) {
       require(in.name() != null && !in.name().isBlank(), "Name required");
@@ -126,7 +124,7 @@ public class GarageService {
     return d.list(GarageClosureEntity.class, g).stream().filter(c -> (from == null || !c.getEndDate().isBefore(from)) && (to == null || !c.getStartDate().isAfter(to))).map(gm::toClosureDto).toList();
   }
 
-  public GarageClosureDTO closure(long g, GarageClosureInputDTO in) {
+  public GarageClosureDTO closure(long g, GarageClosureDTO in) {
     d.garage(g, true);
     require(!in.startDate().isAfter(in.endDate()), "Invalid closure dates");
     conflict(booked(g).stream().noneMatch(j -> !j.getScheduledDate().isBefore(in.startDate()) && !j.getScheduledDate().isAfter(in.endDate())), "Existing bookings in closure");

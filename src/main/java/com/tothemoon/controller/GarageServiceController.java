@@ -2,7 +2,6 @@ package com.tothemoon.controller;
 
 import com.tothemoon.config.StaffAccess;
 import com.tothemoon.dto.service.ServiceDTO;
-import com.tothemoon.dto.service.ServiceInputDTO;
 import com.tothemoon.enums.ServiceCategory;
 import com.tothemoon.service.ProfileService;
 import jakarta.servlet.http.HttpServletRequest;
@@ -37,13 +36,13 @@ public class GarageServiceController {
 
   @PostMapping("")
   @ResponseStatus(HttpStatus.CREATED)
-  public ServiceDTO create(@PathVariable long garageId, HttpServletRequest request, @Valid @RequestBody ServiceInputDTO in) {
+  public ServiceDTO create(@PathVariable long garageId, HttpServletRequest request, @Valid @RequestBody ServiceDTO in) {
     access.require(request, garageId);
     return service.create(garageId, in);
   }
 
   @PutMapping("/{id}")
-  public ServiceDTO update(@PathVariable long garageId, HttpServletRequest request, @PathVariable long id, @Valid @RequestBody ServiceInputDTO in) {
+  public ServiceDTO update(@PathVariable long garageId, HttpServletRequest request, @PathVariable long id, @Valid @RequestBody ServiceDTO in) {
     access.require(request, garageId);
     return service.update(garageId, id, in);
   }

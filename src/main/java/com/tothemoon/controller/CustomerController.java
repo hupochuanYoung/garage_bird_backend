@@ -3,7 +3,6 @@ package com.tothemoon.controller;
 import com.tothemoon.config.StaffAccess;
 import com.tothemoon.dto.common.PageDTO;
 import com.tothemoon.dto.customer.CustomerDTO;
-import com.tothemoon.dto.customer.CustomerInputDTO;
 import com.tothemoon.service.ProfileService;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
@@ -35,13 +34,13 @@ public class CustomerController {
 
   @PostMapping("")
   @ResponseStatus(HttpStatus.CREATED)
-  public CustomerDTO create(@PathVariable long garageId, HttpServletRequest request, @Valid @RequestBody CustomerInputDTO in) {
+  public CustomerDTO create(@PathVariable long garageId, HttpServletRequest request, @Valid @RequestBody CustomerDTO in) {
     access.require(request, garageId);
     return service.create(garageId, in);
   }
 
   @PutMapping("/{id}")
-  public CustomerDTO update(@PathVariable long garageId, HttpServletRequest request, @PathVariable long id, @Valid @RequestBody CustomerInputDTO in) {
+  public CustomerDTO update(@PathVariable long garageId, HttpServletRequest request, @PathVariable long id, @Valid @RequestBody CustomerDTO in) {
     access.require(request, garageId);
     return service.update(garageId, id, in);
   }

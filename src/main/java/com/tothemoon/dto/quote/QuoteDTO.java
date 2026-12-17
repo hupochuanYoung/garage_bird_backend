@@ -5,6 +5,9 @@ import com.tothemoon.enums.ContactChannel;
 import com.tothemoon.enums.ItemUnit;
 import com.tothemoon.enums.QuoteStatus;
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Positive;
+import jakarta.validation.constraints.PositiveOrZero;
 
 import java.time.Instant;
 import java.util.List;
@@ -25,22 +28,25 @@ public record QuoteDTO(
   String shareUrl,
   Integer version,
   QuoteStatus status,
-  @Valid List<QuoteItemDTO> items,
+  @NotNull @Valid List<QuoteItemDTO> items,
   Instant validUntil,
   Instant publishedAt,
   Instant acceptedAt,
   Instant declinedAt,
   ContactChannel decisionChannel
 ) {
+  /**
+   * On input, id and lineTotalCents are ignored (totals are computed server-side).
+   */
   public record QuoteItemDTO(
     Long id,
     Long serviceId,
-    Long unitPriceCents,
+    @NotNull @PositiveOrZero Long unitPriceCents,
     Long lineTotalCents,
-    String description,
-    Integer quantityHundredths,
-    Integer vatRateBp,
-    ItemUnit unit
+    @NotNull String description,
+    @NotNull @Positive Integer quantityHundredths,
+    @NotNull @PositiveOrZero Integer vatRateBp,
+    @NotNull ItemUnit unit
   ) {
   }
 }

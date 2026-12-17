@@ -3,7 +3,6 @@ package com.tothemoon.mapper;
 import com.tothemoon.dto.job.JobDTO;
 import com.tothemoon.dto.job.JobDTO.JobItemDTO;
 import com.tothemoon.dto.job.JobDTO.JobStatusChangeDTO;
-import com.tothemoon.dto.job.JobItemInputDTO;
 import com.tothemoon.entity.JobEntity;
 import com.tothemoon.entity.JobItemEntity;
 import com.tothemoon.entity.JobStatusChangeEntity;
@@ -24,14 +23,14 @@ public class JobMapper {
   }
 
   public JobItemDTO toItemDto(JobItemEntity i) {
-    return new JobItemDTO(i.getId(), i.getServiceId(), i.getUnitPriceCents(), i.getUnitPriceCents() == null ? null : PricingCalculator.grossCents(i.getUnitPriceCents(), i.getQuantityHundredths()), i.getDescription(), i.getNote(), i.getItemType(), i.getQuantityHundredths(), i.getVatRateBp(), i.getUnit(), i.getStatus());
+    return new JobItemDTO(i.getId(), i.getServiceId(), i.getUnitPriceCents(), i.getUnitPriceCents() == null ? null : PricingCalculator.grossCents(i.getUnitPriceCents(), i.getQuantityHundredths()), i.getDescription(), i.getNote(), i.getItemType(), i.getQuantityHundredths(), i.getVatRateBp(), i.getUnit(), i.getStatus(), null);
   }
 
   public JobStatusChangeDTO toStatusChangeDto(JobStatusChangeEntity c) {
     return new JobStatusChangeDTO(c.getFromStage(), c.getToStage(), c.getChangedAt(), c.getChangedBy(), c.getNote());
   }
 
-  public JobItemEntity fromItemInput(Long garageId, Long jobId, JobItemInputDTO in, int sortOrder) {
+  public JobItemEntity fromItemInput(Long garageId, Long jobId, JobItemDTO in, int sortOrder) {
     JobItemEntity i = new JobItemEntity();
     i.setGarageId(garageId);
     i.setJobId(jobId);
@@ -43,7 +42,7 @@ public class JobMapper {
   /**
    * Unknown price stays NULL (not 0); status is changed through dedicated operations only.
    */
-  public void applyItemInput(JobItemEntity i, JobItemInputDTO in) {
+  public void applyItemInput(JobItemEntity i, JobItemDTO in) {
     i.setServiceId(in.serviceId());
     i.setDescription(TextUtils.trimToNull(in.description()));
     if (in.itemType() != null) i.setItemType(in.itemType());

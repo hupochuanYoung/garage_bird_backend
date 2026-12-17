@@ -4,7 +4,6 @@ import com.tothemoon.config.StaffAccess;
 import com.tothemoon.dto.common.PageDTO;
 import com.tothemoon.dto.quote.QuoteActionDTO;
 import com.tothemoon.dto.quote.QuoteDTO;
-import com.tothemoon.dto.quote.QuoteInputDTO;
 import com.tothemoon.enums.QuoteStatus;
 import com.tothemoon.service.RequestQuoteService;
 import jakarta.servlet.http.HttpServletRequest;
@@ -39,13 +38,13 @@ public class QuoteController {
 
   @PostMapping("/requests/{requestId}/quotes")
   @ResponseStatus(HttpStatus.CREATED)
-  public QuoteDTO create(@PathVariable long garageId, HttpServletRequest request, @PathVariable long requestId, @Valid @RequestBody QuoteInputDTO in) {
+  public QuoteDTO create(@PathVariable long garageId, HttpServletRequest request, @PathVariable long requestId, @Valid @RequestBody QuoteDTO in) {
     access.require(request, garageId);
     return service.createQuote(garageId, requestId, in);
   }
 
   @PutMapping("/quotes/{id}")
-  public QuoteDTO update(@PathVariable long garageId, HttpServletRequest request, @PathVariable long id, @Valid @RequestBody QuoteInputDTO in) {
+  public QuoteDTO update(@PathVariable long garageId, HttpServletRequest request, @PathVariable long id, @Valid @RequestBody QuoteDTO in) {
     access.require(request, garageId);
     return service.updateQuote(garageId, id, in);
   }

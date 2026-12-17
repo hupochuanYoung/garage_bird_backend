@@ -4,9 +4,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.tothemoon.config.PatchBody;
 import com.tothemoon.config.StaffAccess;
 import com.tothemoon.dto.garage.GarageClosureDTO;
-import com.tothemoon.dto.garage.GarageClosureInputDTO;
 import com.tothemoon.dto.garage.GarageDTO;
-import com.tothemoon.dto.garage.GarageInputDTO;
 import com.tothemoon.dto.portal.AvailabilityDTO;
 import com.tothemoon.service.GarageService;
 import jakarta.servlet.http.HttpServletRequest;
@@ -39,7 +37,7 @@ public class GarageController {
   @PatchMapping("/settings")
   public GarageDTO update(@PathVariable long garageId, HttpServletRequest request, @RequestBody JsonNode body) {
     access.admin(request, garageId);
-    return service.update(garageId, patch.read(body, GarageInputDTO.class), patch.fields(body));
+    return service.update(garageId, patch.read(body, GarageDTO.class), patch.fields(body));
   }
 
   @GetMapping("/closures")
@@ -50,7 +48,7 @@ public class GarageController {
 
   @PostMapping("/closures")
   @ResponseStatus(HttpStatus.CREATED)
-  public GarageClosureDTO createClosure(@PathVariable long garageId, HttpServletRequest request, @Valid @RequestBody GarageClosureInputDTO in) {
+  public GarageClosureDTO createClosure(@PathVariable long garageId, HttpServletRequest request, @Valid @RequestBody GarageClosureDTO in) {
     access.admin(request, garageId);
     return service.closure(garageId, in);
   }

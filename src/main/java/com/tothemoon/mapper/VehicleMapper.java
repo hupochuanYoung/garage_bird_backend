@@ -1,7 +1,6 @@
 package com.tothemoon.mapper;
 
 import com.tothemoon.dto.vehicle.VehicleDTO;
-import com.tothemoon.dto.vehicle.VehicleInputDTO;
 import com.tothemoon.entity.VehicleEntity;
 import com.tothemoon.util.TextUtils;
 import org.springframework.stereotype.Component;
@@ -16,7 +15,7 @@ public class VehicleMapper {
     return new VehicleDTO(v.getId(), v.getRegNumber(), v.getRegCountry(), v.getVin(), v.getMake(), v.getModel(), v.getVariant(), v.getColor(), detail ? v.getInternalNote() : null, v.getYear(), v.getEngineSizeCc(), v.getLastOdometerValue(), v.getFuelType(), v.getTransmission(), v.getLastOdometerUnit(), v.getNctDueDate(), v.getLastServiceDate());
   }
 
-  public VehicleEntity fromCreate(Long garageId, VehicleInputDTO in) {
+  public VehicleEntity fromCreate(Long garageId, VehicleDTO in) {
     VehicleEntity v = new VehicleEntity();
     v.setGarageId(garageId);
     apply(
@@ -26,7 +25,7 @@ public class VehicleMapper {
     return v;
   }
 
-  public void applyUpdate(VehicleEntity v, VehicleInputDTO in) {
+  public void applyUpdate(VehicleEntity v, VehicleDTO in) {
     apply(
       v, in.regNumber(), in.regCountry(), in.vin(), in.make(), in.model(), in.variant(), in.year(),
       in.fuelType(), in.engineSizeCc(), in.transmission(), in.color(), in.nctDueDate(),

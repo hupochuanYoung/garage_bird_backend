@@ -3,9 +3,7 @@ package com.tothemoon.controller;
 import com.tothemoon.config.StaffAccess;
 import com.tothemoon.dto.common.PageDTO;
 import com.tothemoon.dto.vehicle.CustomerVehicleDTO;
-import com.tothemoon.dto.vehicle.CustomerVehicleInputDTO;
 import com.tothemoon.dto.vehicle.VehicleDTO;
-import com.tothemoon.dto.vehicle.VehicleInputDTO;
 import com.tothemoon.service.ProfileService;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
@@ -39,13 +37,13 @@ public class VehicleController {
 
   @PostMapping("")
   @ResponseStatus(HttpStatus.CREATED)
-  public VehicleDTO create(@PathVariable long garageId, HttpServletRequest request, @Valid @RequestBody VehicleInputDTO in) {
+  public VehicleDTO create(@PathVariable long garageId, HttpServletRequest request, @Valid @RequestBody VehicleDTO in) {
     access.require(request, garageId);
     return service.create(garageId, in);
   }
 
   @PutMapping("/{id}")
-  public VehicleDTO update(@PathVariable long garageId, HttpServletRequest request, @PathVariable long id, @Valid @RequestBody VehicleInputDTO in) {
+  public VehicleDTO update(@PathVariable long garageId, HttpServletRequest request, @PathVariable long id, @Valid @RequestBody VehicleDTO in) {
     access.require(request, garageId);
     return service.update(garageId, id, in);
   }
@@ -57,7 +55,7 @@ public class VehicleController {
   }
 
   @PutMapping("/{id}/customers/{customerId}")
-  public CustomerVehicleDTO link(@PathVariable long garageId, HttpServletRequest request, @PathVariable long id, @PathVariable long customerId, @Valid @RequestBody CustomerVehicleInputDTO in) {
+  public CustomerVehicleDTO link(@PathVariable long garageId, HttpServletRequest request, @PathVariable long id, @PathVariable long customerId, @Valid @RequestBody CustomerVehicleDTO in) {
     access.require(request, garageId);
     return service.link(garageId, id, customerId, in);
   }

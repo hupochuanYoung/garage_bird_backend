@@ -1,7 +1,7 @@
 package com.tothemoon.mapper;
 
 import com.tothemoon.dto.request.RequestDTO;
-import com.tothemoon.dto.request.RequestInputDTO.RequestItemDTO;
+import com.tothemoon.dto.request.RequestDTO.RequestItemDTO;
 import com.tothemoon.entity.QuoteEntity;
 import com.tothemoon.entity.RequestEntity;
 import com.tothemoon.entity.RequestItemEntity;

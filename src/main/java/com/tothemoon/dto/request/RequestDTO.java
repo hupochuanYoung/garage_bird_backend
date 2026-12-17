@@ -3,9 +3,10 @@ package com.tothemoon.dto.request;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import com.tothemoon.dto.common.ContactDTO;
 import com.tothemoon.dto.common.VehicleIdentityDTO;
-import com.tothemoon.dto.request.RequestInputDTO.RequestItemDTO;
 import com.tothemoon.enums.*;
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Positive;
 
 import java.time.Instant;
 import java.time.LocalDate;
@@ -22,7 +23,7 @@ public record RequestDTO(
   String displayStatus,
   String customerNote,
   String internalNote,
-  RequestType type,
+  @NotNull RequestType type,
   RequestStatus status,
   RequestSource source,
   ContactChannel contactChannel,
@@ -35,4 +36,11 @@ public record RequestDTO(
   Instant createdAt,
   RequestClosedReason closedReason
 ) {
+  public record RequestItemDTO(
+    Long serviceId,
+    String description,
+    String note,
+    @Positive Integer quantityHundredths
+  ) {
+  }
 }

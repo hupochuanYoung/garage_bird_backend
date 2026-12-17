@@ -1,7 +1,6 @@
 package com.tothemoon.mapper;
 
 import com.tothemoon.dto.customer.CustomerDTO;
-import com.tothemoon.dto.customer.CustomerInputDTO;
 import com.tothemoon.dto.vehicle.CustomerVehicleDTO;
 import com.tothemoon.entity.CustomerEntity;
 import com.tothemoon.entity.CustomerVehicleEntity;
@@ -22,7 +21,7 @@ public class CustomerMapper {
     return new CustomerVehicleDTO(l.getCustomerId(), l.getVehicleId(), l.getRelationship());
   }
 
-  public CustomerEntity fromCreate(Long garageId, CustomerInputDTO in) {
+  public CustomerEntity fromCreate(Long garageId, CustomerDTO in) {
     CustomerEntity c = new CustomerEntity();
     c.setGarageId(garageId);
     c.setName(TextUtils.trimToNull(in.name()));
@@ -33,14 +32,15 @@ public class CustomerMapper {
     return c;
   }
 
-  public void applyUpdate(CustomerEntity c, CustomerInputDTO in) {
+  public void applyUpdate(CustomerEntity c, CustomerDTO in) {
     c.setName(TextUtils.trimToNull(in.name()));
     c.setPhone(TextUtils.trimToNull(in.phone()));
     c.setEmail(TextUtils.trimToNull(in.email()));
     c.setPreferredContact(in.preferredContact());
     c.setInternalNote(TextUtils.trimToNull(in.internalNote()));
-    if (Boolean.TRUE.equals(in.archived()) && c.getArchivedAt() == null) c.setArchivedAt(Instant.now());
-    if (Boolean.FALSE.equals(in.archived())) c.setArchivedAt(null);
+    // Client only signals archived/not; the timestamp is always server-generated.
+    if (in.archivedAt() != null && c.getArchivedAt() == null) c.setArchivedAt(Instant.now());
+    if (in.archivedAt() == null) c.setArchivedAt(null);
   }
 
   /**

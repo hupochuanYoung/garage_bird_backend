@@ -2172,9 +2172,9 @@ PUT 替换所有可写字段，不影响系统生成字段；PATCH 必须区分�
 | Method | Endpoint | Request Body DTO | Response DTO | Success | 用途/Query |
 |---|---|---|---|---|---|
 | GET | `/settings` | `—` | `GarageDTO` | 200 | 管理员配置详情 |
-| PATCH | `/settings` | `GarageInputDTO` | `GarageDTO` | 200 | 部分更新配置 |
+| PATCH | `/settings` | `GarageDTO` | `GarageDTO` | 200 | 部分更新配置 |
 | GET | `/closures` | `—` | `List<GarageClosureDTO>` | 200 | from,to 可选 |
-| POST | `/closures` | `GarageClosureInputDTO` | `GarageClosureDTO` | 201 | 创建关闭区间 |
+| POST | `/closures` | `GarageClosureDTO` | `GarageClosureDTO` | 201 | 创建关闭区间 |
 | DELETE | `/closures/{id}` | `—` | `—` | 204 | 关闭区间删除；不取消预约 |
 | GET | `/availability` | `—` | `List<AvailabilityDTO>` | 200 | from,to 必填 |
 
@@ -2184,8 +2184,8 @@ PUT 替换所有可写字段，不影响系统生成字段；PATCH 必须区分�
 |---|---|---|---|---|---|
 | GET | `/customers` | `—` | `PageDTO<CustomerDTO>` | 200 | search, archived, page, size |
 | GET | `/customers/{id}` | `—` | `CustomerDTO` | 200 | 档案详情 |
-| POST | `/customers` | `CustomerInputDTO` | `CustomerDTO` | 201 | 创建 |
-| PUT | `/customers/{id}` | `CustomerInputDTO` | `CustomerDTO` | 200 | 完整更新可写资料，支持归档或恢复 |
+| POST | `/customers` | `CustomerDTO` | `CustomerDTO` | 201 | 创建 |
+| PUT | `/customers/{id}` | `CustomerDTO` | `CustomerDTO` | 200 | 完整更新可写资料，支持归档或恢复 |
 
 #### Vehicle — 7 endpoints
 
@@ -2193,10 +2193,10 @@ PUT 替换所有可写字段，不影响系统生成字段；PATCH 必须区分�
 |---|---|---|---|---|---|
 | GET | `/vehicles` | `—` | `PageDTO<VehicleDTO>` | 200 | search, customerId, page, size |
 | GET | `/vehicles/{id}` | `—` | `VehicleDTO` | 200 | 档案详情 |
-| POST | `/vehicles` | `VehicleInputDTO` | `VehicleDTO` | 201 | 创建 |
-| PUT | `/vehicles/{id}` | `VehicleInputDTO` | `VehicleDTO` | 200 | 完整更新可写资料 |
+| POST | `/vehicles` | `VehicleDTO` | `VehicleDTO` | 201 | 创建 |
+| PUT | `/vehicles/{id}` | `VehicleDTO` | `VehicleDTO` | 200 | 完整更新可写资料 |
 | GET | `/vehicles/{id}/customers` | `—` | `List<CustomerVehicleDTO>` | 200 | 有效关联 |
-| PUT | `/vehicles/{id}/customers/{customerId}` | `CustomerVehicleInputDTO` | `CustomerVehicleDTO` | 200 | 幂等创建/更新有效关联 |
+| PUT | `/vehicles/{id}/customers/{customerId}` | `CustomerVehicleDTO` | `CustomerVehicleDTO` | 200 | 幂等创建/更新有效关联 |
 | DELETE | `/vehicles/{id}/customers/{customerId}` | `—` | `—` | 204 | 终止关联，保存 ended_at |
 
 #### Service — 4 endpoints
@@ -2205,8 +2205,8 @@ PUT 替换所有可写字段，不影响系统生成字段；PATCH 必须区分�
 |---|---|---|---|---|---|
 | GET | `/services` | `—` | `List<ServiceDTO>` | 200 | search, category, active |
 | GET | `/services/{id}` | `—` | `ServiceDTO` | 200 | 目录详情 |
-| POST | `/services` | `ServiceInputDTO` | `ServiceDTO` | 201 | 新增自定义服务 |
-| PUT | `/services/{id}` | `ServiceInputDTO` | `ServiceDTO` | 200 | 更新或停用 |
+| POST | `/services` | `ServiceDTO` | `ServiceDTO` | 201 | 新增自定义服务 |
+| PUT | `/services/{id}` | `ServiceDTO` | `ServiceDTO` | 200 | 更新或停用 |
 
 #### Request — 4 endpoints
 
@@ -2214,7 +2214,7 @@ PUT 替换所有可写字段，不影响系统生成字段；PATCH 必须区分�
 |---|---|---|---|---|---|
 | GET | `/requests` | `—` | `PageDTO<RequestDTO>` | 200 | search, type, status, displayStatus, page, size |
 | GET | `/requests/{id}` | `—` | `RequestDTO` | 200 | 咨询详情 |
-| POST | `/requests` | `RequestInputDTO` | `RequestDTO` | 201 | source 查询参数 PHONE/WALK_IN/APP，默认 APP |
+| POST | `/requests` | `RequestDTO` | `RequestDTO` | 201 | source 查询参数 PHONE/WALK_IN/APP，默认 APP |
 | PATCH | `/requests/{id}` | `RequestUpdateDTO` | `RequestDTO` | 200 | 开始处理、关闭、标垃圾或更新内部备注 |
 
 #### Quote — 5 endpoints
@@ -2223,8 +2223,8 @@ PUT 替换所有可写字段，不影响系统生成字段；PATCH 必须区分�
 |---|---|---|---|---|---|
 | GET | `/quotes` | `—` | `PageDTO<QuoteDTO>` | 200 | requestId, status, page, size |
 | GET | `/quotes/{id}` | `—` | `QuoteDTO` | 200 | 报价详情 |
-| POST | `/requests/{requestId}/quotes` | `QuoteInputDTO` | `QuoteDTO` | 201 | 草稿/创建新版本 |
-| PUT | `/quotes/{id}` | `QuoteInputDTO` | `QuoteDTO` | 200 | 仅 DRAFT |
+| POST | `/requests/{requestId}/quotes` | `QuoteDTO` | `QuoteDTO` | 201 | 草稿/创建新版本 |
+| PUT | `/quotes/{id}` | `QuoteDTO` | `QuoteDTO` | 200 | 仅 DRAFT |
 | POST | `/quotes/{id}/actions` | `QuoteActionDTO` | `QuoteDTO` | 200 | 发布、代录决策、取消或重发链接 |
 
 #### Job — 7 endpoints
@@ -2234,10 +2234,10 @@ PUT 替换所有可写字段，不影响系统生成字段；PATCH 必须区分�
 | GET | `/jobs` | `—` | `PageDTO<JobDTO>` | 200 | date 或 from/to, stage, customerId, vehicleId, search, page, size |
 | GET | `/jobs/{id}` | `—` | `JobDTO` | 200 | 工单详情 |
 | POST | `/jobs` | `CreateJobDTO` | `JobDTO` | 201 | 预约确认、电话预约、直接到店；直接建单要求 Idempotency-Key；重复返回 200 或 409 |
-| PATCH | `/jobs/{id}` | `UpdateJobDTO` | `JobDTO` | 200 | 普通字段部分更新 |
+| PATCH | `/jobs/{id}` | `JobDTO` | `JobDTO` | 200 | 普通字段部分更新 |
 | POST | `/jobs/{id}/reschedule` | `JobScheduleDTO` | `JobDTO` | 200 | 原工单改期 |
 | POST | `/jobs/{id}/stage` | `JobStageDTO` | `JobDTO` | 200 | 状态机命令 |
-| PATCH | `/jobs/{id}/items` | `List<JobItemInputDTO>` | `JobDTO` | 200 | 原子更新显式项目操作 |
+| PATCH | `/jobs/{id}/items` | `List<JobItemDTO>` | `JobDTO` | 200 | 原子更新显式项目操作 |
 
 #### Dashboard — 1 endpoints
 
@@ -2251,73 +2251,63 @@ PUT 替换所有可写字段，不影响系统生成字段；PATCH 必须区分�
 |---|---|---|---|---|---|
 | GET | `/garages/{publicGarage}` | `—` | `PublicGarageDTO` | 200 | 公开基本信息、营业时间及目录 |
 | GET | `/garages/{publicGarage}/availability` | `—` | `List<AvailabilityDTO>` | 200 | from,to 必填 |
-| POST | `/garages/{publicGarage}/requests` | `RequestInputDTO` | `PublicRequestReceiptDTO` | 201 | 公开提交 |
+| POST | `/garages/{publicGarage}/requests` | `RequestDTO` | `PublicRequestReceiptDTO` | 201 | 公开提交 |
 | GET | `/quotes/{token}` | `—` | `PublicQuoteDTO` | 200 | 有效安全链接 |
 | POST | `/quotes/{token}/accept` | `—` | `PublicQuoteDTO` | 200 | 接受价格；无 JOB |
 | POST | `/quotes/{token}/decline` | `—` | `PublicQuoteDTO` | 200 | 拒绝价格 |
 
 ### 12.2 顶层 DTO 完整字段
 
-共 32 个顶层 DTO 文件。下列 Java 型别与字段为数据契约（同型别逗号分隔）；必填/可空校验按业务规则和第 4 节。Long/Integer/Boolean 允许空或 presence 判断；输出确定值可使用 primitive。类名统一以 DTO 结尾。
+共 22 个顶层 DTO 文件。下列 Java 型别与字段为数据契约（同型别逗号分隔）；必填/可空校验按业务规则和第 4 节。Long/Integer/Boolean 允许空或 presence 判断；输出确定值可使用 primitive。类名统一以 DTO 结尾。
 
-#### dto/garage — 4
-
-| DTO | Java 字段及类型 | 约束 |
-|---|---|---|
-| `GarageDTO` | `Long id; String name,phone,email,addressLine1,addressLine2,city,county,eircode,timezone,currency; BigDecimal latitude,longitude; Integer maxDailyCapacity,leadTimeHours; boolean active; List<BusinessHoursDTO> businessHours` | 管理员响应；无通知配置 |
-| `GarageInputDTO` | `String name,phone,email,addressLine1,addressLine2,city,county,eircode,timezone,currency; BigDecimal latitude,longitude; Integer maxDailyCapacity,leadTimeHours; Boolean active; List<BusinessHoursDTO> businessHours` | PATCH 中未传字段不变；营业时间数组整体替换；currency/timezone 变更须防止影响业务 |
-| `GarageClosureDTO` | `Long id; LocalDate startDate,endDate; String reason` | 员工休业记录 |
-| `GarageClosureInputDTO` | `LocalDate startDate,endDate; String reason` | 含首尾日期 |
-
-#### dto/customer — 2
+#### dto/garage — 2
 
 | DTO | Java 字段及类型 | 约束 |
 |---|---|---|
-| `CustomerDTO` | `Long id; String name,phone,email,internalNote; ContactChannel preferredContact; Instant archivedAt` | 列表不输出 internalNote |
-| `CustomerInputDTO` | `String name,phone,email,internalNote; ContactChannel preferredContact; Boolean archived` | 创建或完整更新；创建 archived=false；归档不删除历史 |
+| `GarageDTO` | `Long id; String name,phone,email,addressLine1,addressLine2,city,county,eircode,timezone,currency; BigDecimal latitude,longitude; Integer maxDailyCapacity,leadTimeHours; Boolean active; List<BusinessHoursDTO> businessHours` | 管理员响应，同时作为 PATCH 请求体；PATCH 中未传字段不变，id 忽略；营业时间数组整体替换；currency/timezone 变更须防止影响业务；无通知配置 |
+| `GarageClosureDTO` | `Long id; LocalDate startDate,endDate; String reason` | 员工休业记录；同时作为 POST 请求体（id 忽略，startDate/endDate 必填，含首尾日期） |
 
-#### dto/vehicle — 4
-
-| DTO | Java 字段及类型 | 约束 |
-|---|---|---|
-| `VehicleDTO` | `Long id; String regNumber,regCountry,vin,make,model,variant,color,internalNote; Integer year,engineSizeCc,lastOdometerValue; FuelType fuelType; Transmission transmission; OdometerUnit lastOdometerUnit; LocalDate nctDueDate,lastServiceDate` | 里程由业务记录控制；列表不输出 internalNote |
-| `VehicleInputDTO` | `String regNumber,regCountry,vin,make,model,variant,color,internalNote; Integer year,engineSizeCc; FuelType fuelType; Transmission transmission; LocalDate nctDueDate,lastServiceDate` | normalized 由后端生成；手动纠正保养日期须有业务依据 |
-| `CustomerVehicleDTO` | `Long customerId,vehicleId; VehicleRelationship relationship` | 仅有效关联 |
-| `CustomerVehicleInputDTO` | `VehicleRelationship relationship` | 两端 ID 由路径确定 |
-
-#### dto/service — 2
+#### dto/customer — 1
 
 | DTO | Java 字段及类型 | 约束 |
 |---|---|---|
-| `ServiceDTO` | `Long id,defaultPriceCents; String name,description; ServiceCategory category; ServiceOrigin origin; PricingType pricingType; ItemUnit unit; Integer defaultVatRateBp,estimatedMinutes,sortOrder; boolean active,visibleOnline,bookableOnline` | origin 只读 |
-| `ServiceInputDTO` | `String name,description; ServiceCategory category; PricingType pricingType; Long defaultPriceCents; ItemUnit unit; Integer defaultVatRateBp,estimatedMinutes,sortOrder; Boolean active,visibleOnline,bookableOnline` | POST 默认 GARAGE_CUSTOM；PUT 可停用 |
+| `CustomerDTO` | `Long id; String name,phone,email,internalNote; ContactChannel preferredContact; Instant archivedAt` | 输入与响应共用（创建或完整更新，id 忽略）；列表不输出 internalNote；输入 archivedAt 非空表示归档、为空表示未归档，时间戳由服务端生成；创建时必须为空；归档不删除历史 |
 
-#### dto/request — 3
+#### dto/vehicle — 2
 
 | DTO | Java 字段及类型 | 约束 |
 |---|---|---|
-| `RequestDTO` | `Long id,customerId,vehicleId,latestQuoteId,latestQuoteTotalCents; String requestNumber,displayStatus,customerNote,internalNote; RequestType type; RequestStatus status; RequestSource source; ContactChannel contactChannel; ContactDTO customer; VehicleIdentityDTO vehicle; List<RequestItemDTO> items; LocalDate preferredDate; BookingBucket preferredBucket; QuoteStatus latestQuoteStatus; Instant createdAt; RequestClosedReason closedReason` | customer/vehicle 为过滤后的历史快照；列表可省略 items/internalNote |
-| `RequestInputDTO` | `RequestType type; ContactDTO customer; VehicleIdentityDTO vehicle; List<RequestItemDTO> items; LocalDate preferredDate; BookingBucket preferredBucket; String customerNote; ContactChannel contactChannel` | 公开与员工创建共用；不允许输入 status/garageId/客户数据库 ID |
+| `VehicleDTO` | `Long id; String regNumber,regCountry,vin,make,model,variant,color,internalNote; Integer year,engineSizeCc,lastOdometerValue; FuelType fuelType; Transmission transmission; OdometerUnit lastOdometerUnit; LocalDate nctDueDate,lastServiceDate` | 输入与响应共用（id、lastOdometerValue/Unit 输入忽略）；里程由业务记录控制；normalized 由后端生成；手动纠正保养日期须有业务依据；列表不输出 internalNote |
+| `CustomerVehicleDTO` | `Long customerId,vehicleId; VehicleRelationship relationship` | 输入与响应共用；仅有效关联；输入两端 ID 由路径确定，relationship 必填 |
+
+#### dto/service — 1
+
+| DTO | Java 字段及类型 | 约束 |
+|---|---|---|
+| `ServiceDTO` | `Long id,defaultPriceCents; String name,description; ServiceCategory category; ServiceOrigin origin; PricingType pricingType; ItemUnit unit; Integer defaultVatRateBp,estimatedMinutes,sortOrder; Boolean active,visibleOnline,bookableOnline` | 输入与响应共用；id、origin 只读（POST 固定 GARAGE_CUSTOM）；name、pricingType 必填；PUT 可停用 |
+
+#### dto/request — 2
+
+| DTO | Java 字段及类型 | 约束 |
+|---|---|---|
+| `RequestDTO` | `Long id,customerId,vehicleId,latestQuoteId,latestQuoteTotalCents; String requestNumber,displayStatus,customerNote,internalNote; RequestType type; RequestStatus status; RequestSource source; ContactChannel contactChannel; ContactDTO customer; VehicleIdentityDTO vehicle; List<RequestItemDTO> items; LocalDate preferredDate; BookingBucket preferredBucket; QuoteStatus latestQuoteStatus; Instant createdAt; RequestClosedReason closedReason` | 输入与响应共用：创建时仅读取 type,customer,vehicle,items,preferredDate,preferredBucket,customerNote,contactChannel，其余字段忽略（不允许输入 status/garageId/客户数据库 ID）；type 必填；公开与员工创建共用；响应中 customer/vehicle 为过滤后的历史快照；列表可省略 items/internalNote |
 | `RequestUpdateDTO` | `RequestAction action; RequestClosedReason closedReason; String internalNote` | action 可省略只更新备注；CLOSE 要求原因，MARK_SPAM 自动设 SPAM |
 
-#### dto/quote — 3
+#### dto/quote — 2
 
 | DTO | Java 字段及类型 | 约束 |
 |---|---|---|
-| `QuoteDTO` | `Long id,requestId,subtotalCents,vatTotalCents,totalCents; String quoteNumber,currency,customerNote,decisionActor,decisionNote,cancellationReason,shareUrl; Integer version; QuoteStatus status; List<QuoteItemDTO> items; Instant validUntil,publishedAt,acceptedAt,declinedAt; ContactChannel decisionChannel` | shareUrl 仅 PUBLISH/REISSUE_LINK 一次性返回；列表去掉 items 和 decisionNote |
-| `QuoteInputDTO` | `List<QuoteItemInputDTO> items; Instant validUntil; String customerNote` | 不接收总价、状态、版本；发布时有效期必填 |
+| `QuoteDTO` | `Long id,requestId,subtotalCents,vatTotalCents,totalCents; String quoteNumber,currency,customerNote,decisionActor,decisionNote,cancellationReason,shareUrl; Integer version; QuoteStatus status; List<QuoteItemDTO> items; Instant validUntil,publishedAt,acceptedAt,declinedAt; ContactChannel decisionChannel` | 输入与响应共用：创建/更新仅读取 items,validUntil,customerNote（items 必填），不接收总价、状态、版本；发布时有效期必填；shareUrl 仅 PUBLISH/REISSUE_LINK 一次性返回；列表去掉 items 和 decisionNote |
 | `QuoteActionDTO` | `QuoteAction action; ContactChannel contactChannel; String reason,note` | ACCEPT/DECLINE 代录必须有 contactChannel 和 note；取消需 reason，持久化 cancellation_reason；身份由服务端获取 |
 
-#### dto/job — 6
+#### dto/job — 4
 
 | DTO | Java 字段及类型 | 约束 |
 |---|---|---|
-| `JobDTO` | `Long id,requestId,quoteId,customerId,vehicleId,estimatedTotalCents,finalPriceCents,pricedItemsTotalCents; String jobNumber,serviceSummary,currency,customerNote,internalNote,cancellationReason; ContactDTO customer; VehicleIdentityDTO vehicle; JobStage stage; LocalDate scheduledDate; BookingBucket scheduledBucket; Integer estimatedMinutes,odometerValue; OdometerUnit odometerUnit; HoldReason holdReason; boolean priceIncomplete; List<JobItemDTO> items; List<JobStatusChangeDTO> timeline` | 列表只含必要字段；customer/vehicle 为历史快照；已定价小计独立于最终价 |
-| `CreateJobDTO` | `JobCreateMode mode; Long requestId,acceptedQuoteId,customerId,vehicleId; CustomerInputDTO newCustomer; VehicleInputDTO newVehicle; LocalDate scheduledDate; BookingBucket scheduledBucket; List<JobItemInputDTO> items; Integer estimatedMinutes,odometerValue; OdometerUnit odometerUnit; String customerNote,internalNote,overCapacityReason; Boolean allowOverCapacity` | BOOKING 要求日期/时段；WALK_IN 不要求；新建与已有 ID 互斥；关联报价禁止覆盖条目 |
-| `UpdateJobDTO` | `Integer estimatedMinutes; String customerNote,internalNote` | 普通字段 PATCH；不能修改状态、排期、联系人、车辆或系统价 |
+| `JobDTO` | `Long id,requestId,quoteId,customerId,vehicleId,estimatedTotalCents,finalPriceCents,pricedItemsTotalCents; String jobNumber,serviceSummary,currency,customerNote,internalNote,cancellationReason; ContactDTO customer; VehicleIdentityDTO vehicle; JobStage stage; LocalDate scheduledDate; BookingBucket scheduledBucket; Integer estimatedMinutes,odometerValue; OdometerUnit odometerUnit; HoldReason holdReason; boolean priceIncomplete; List<JobItemDTO> items; List<JobStatusChangeDTO> timeline` | 输入与响应共用：PATCH 仅读取 estimatedMinutes,customerNote,internalNote，不能修改状态、排期、联系人、车辆或系统价；列表只含必要字段；customer/vehicle 为历史快照；已定价小计独立于最终价 |
+| `CreateJobDTO` | `JobCreateMode mode; Long requestId,acceptedQuoteId,customerId,vehicleId; CustomerDTO newCustomer; VehicleDTO newVehicle; LocalDate scheduledDate; BookingBucket scheduledBucket; List<JobItemDTO> items; Integer estimatedMinutes,odometerValue; OdometerUnit odometerUnit; String customerNote,internalNote,overCapacityReason; Boolean allowOverCapacity` | BOOKING 要求日期/时段；WALK_IN 不要求；新建与已有 ID 互斥；关联报价禁止覆盖条目 |
 | `JobScheduleDTO` | `LocalDate scheduledDate; BookingBucket scheduledBucket; String reason; Boolean allowOverCapacity; String overCapacityReason` | 改期要求日期/时段，额外容量须授权与原因 |
 | `JobStageDTO` | `JobStage targetStage; HoldReason holdReason; String reason,overCapacityReason; Integer odometerValue; OdometerUnit odometerUnit; Boolean allowOverCapacity` | 仅恢复 BOOKED 时可要求超容量权限；取消/暂停需理由 |
-| `JobItemInputDTO` | `Long itemId,serviceId,unitPriceCents; JobItemOperation operation; String description,note; JobItemType itemType; Integer quantityHundredths,vatRateBp; ItemUnit unit; JobItemStatus status` | 创建时仅 ADD（operation 可省略默认 ADD）；PATCH 需显式 operation；UPDATE/CANCEL 必须已有 itemId；禁止篡改 quoteItemId |
 
 #### dto/dashboard — 1
 
@@ -2342,17 +2332,16 @@ PUT 替换所有可写字段，不影响系统生成字段；PATCH 必须区分�
 | `VehicleIdentityDTO` | `String regNumber,regCountry,make,model,variant,vin; Integer year,engineSizeCc; FuelType fuelType; Transmission transmission` | 公开可输入；只用于安全识别字段；公开报价不能输出整个对象 |
 | `PageDTO<T>` | `List<T> items; int page,size; long totalElements; int totalPages` | 0-based page，统一泛型 |
 
-### 12.3 八个子结构（嵌套 record/class 或共享固定结构）
+### 12.3 七个子结构（嵌套 record/class 或共享固定结构）
 
-以下不计入顶层文件预算，但仍是实际 DTO 类型，不能伪称整个系统仅有 32 个序列化类型。允许跨模块引用的子结构可定义为 public static nested class / nested record，然后直接引用。若实施选择独立文件，则文件数相应增加，但契约类型数量不变。
+以下不计入顶层文件预算，但仍是实际 DTO 类型，不能伪称整个系统仅有 22 个序列化类型。允许跨模块引用的子结构可定义为 public static nested class / nested record，然后直接引用。若实施选择独立文件，则文件数相应增加，但契约类型数量不变。
 
 | DTO | 所属 | Java 字段及类型 |
 |---|---|---|
 | BusinessHoursDTO | GarageDTO（员工输入与公开复用） | Integer dayOfWeek; LocalTime openTime,closeTime |
-| RequestItemDTO | RequestInputDTO（响应复用；不暴露子项 ID） | Long serviceId; String description,note; Integer quantityHundredths |
-| QuoteItemInputDTO | QuoteInputDTO | Long serviceId,unitPriceCents; String description; Integer quantityHundredths,vatRateBp; ItemUnit unit |
-| QuoteItemDTO | QuoteDTO | Long id,serviceId,unitPriceCents,lineTotalCents; String description; Integer quantityHundredths,vatRateBp; ItemUnit unit |
-| JobItemDTO | JobDTO | Long id,serviceId,unitPriceCents,lineTotalCents; String description,note; JobItemType itemType; Integer quantityHundredths,vatRateBp; ItemUnit unit; JobItemStatus status |
+| RequestItemDTO | RequestDTO（输入与响应共用；不暴露子项 ID） | Long serviceId; String description,note; Integer quantityHundredths |
+| QuoteItemDTO | QuoteDTO（输入与响应共用；输入忽略 id/lineTotalCents） | Long id,serviceId,unitPriceCents,lineTotalCents; String description; Integer quantityHundredths,vatRateBp; ItemUnit unit |
+| JobItemDTO | JobDTO（输入与响应共用） | Long id,serviceId,unitPriceCents,lineTotalCents; String description,note; JobItemType itemType; Integer quantityHundredths,vatRateBp; ItemUnit unit; JobItemStatus status; JobItemOperation operation（仅输入）。创建时仅 ADD（operation 可省略默认 ADD）；PATCH 需显式 operation；UPDATE/CANCEL 必须有 id；输入忽略 lineTotalCents/status |
 | JobStatusChangeDTO | JobDTO | JobStage fromStage,toStage; Instant changedAt; String changedBy,note |
 | PublicServiceDTO | PublicGarageDTO | Long id,defaultPriceCents; String name,description; PricingType pricingType; ItemUnit unit; boolean bookableOnline |
 | PublicQuoteItemDTO | PublicQuoteDTO | String description; Integer quantityHundredths; ItemUnit unit; Long unitPriceCents,lineTotalCents |
@@ -2388,7 +2377,7 @@ POST /api/v1/garages/1/jobs/2/stage：
 PATCH /api/v1/garages/1/jobs/2/items：
 
 ```json
-[{"operation":"ADD","description":"Extra labour","itemType":"LABOUR","quantityHundredths":100,"unit":"JOB","unitPriceCents":3000,"vatRateBp":2300},{"operation":"CANCEL","itemId":3,"note":"Not required"}]
+[{"operation":"ADD","description":"Extra labour","itemType":"LABOUR","quantityHundredths":100,"unit":"JOB","unitPriceCents":3000,"vatRateBp":2300},{"operation":"CANCEL","id":3,"note":"Not required"}]
 ```
 
 ### 12.5 服务端校验及边界
@@ -2399,7 +2388,7 @@ PATCH /api/v1/garages/1/jobs/2/items：
 - Quote 只有 DRAFT 允许 PUT；PUBLISH 单事务发布并替代此前有效旧版本；CANCEL 不能撤销已关联 JOB 的报价。已接受未预约报价取消需要授权及原因。有效期使用 Instant、价格服务端计算；拒绝与接受不能交叉重复。
 - CreateJobDTO BOOKING 必须有日期、bucket；WALK_IN 不能带 requestId/acceptedQuoteId 或预约参数。existing ID 与 new 对象互斥且每端恰好一个；从 REQUEST 转化允许员工确认已有的关联 ID，但不自动合并。若有 acceptedQuoteId，则必须明确匹配 requestId，拒绝自带 items；没有已接受报价但有 REQUEST 则从 REQUEST_ITEM 复制需求，不允许丢弃原需求；直接建单允许输入 items。新客户不得以 archived=true 创建。
 - JobStageDTO 状态机按第 6 节；允许超容量只适用于确认、改期、恢复，需授权人及原因。拒绝无合法营业窗口的请求。状态变更历史含实际 actor。
-- JobItemInputDTO ADD 不允许 itemId，UPDATE/CANCEL 必须归属当前 JOB；已取消项目不可静默复活；UPDATE 仅业务允许的字段；不删除历史。追加或修改价格时须注明线下确认依据，READY/COLLECTED 不允许普通明细修改。
+- JobItemDTO ADD 不允许 id，UPDATE/CANCEL 必须归属当前 JOB；已取消项目不可静默复活；UPDATE 仅业务允许的字段；不删除历史。追加或修改价格时须注明线下确认依据，READY/COLLECTED 不允许普通明细修改。
 - Dashboard pendingBookingCount 为待处理 BOOKING 请求，pendingQuoteCount 为待处理 QUOTE 请求；awaitingCustomerCount 为当前有效 PUBLISHED 报价对应未关闭请求计数；awaitingBookingCount 为已接受且未转化请求计数。today/tomorrowBookingCount 计已确认当天预约（不含取消/NO_SHOW）；notCheckedInCount 为已到期预约日期且仍 BOOKED。维修中/暂停/等待取车按相应 JOB.stage。
 - List<ServiceDTO> 按 sortOrder,id 排序；其他列表均稳定分页。字段为 null 时遵循契约语义，不使用 0 替代未知价格。
 

@@ -2,7 +2,6 @@ package com.tothemoon.mapper;
 
 import com.tothemoon.dto.portal.PublicGarageDTO.PublicServiceDTO;
 import com.tothemoon.dto.service.ServiceDTO;
-import com.tothemoon.dto.service.ServiceInputDTO;
 import com.tothemoon.entity.GarageServiceEntity;
 import com.tothemoon.enums.PricingType;
 import com.tothemoon.enums.ServiceOrigin;
@@ -22,7 +21,7 @@ public class ServiceCatalogMapper {
   /**
    * New services are always GARAGE_CUSTOM; origin is system controlled, never client input.
    */
-  public GarageServiceEntity fromUpsert(Long garageId, ServiceInputDTO in) {
+  public GarageServiceEntity fromUpsert(Long garageId, ServiceDTO in) {
     GarageServiceEntity s = new GarageServiceEntity();
     s.setGarageId(garageId);
     s.setOrigin(ServiceOrigin.GARAGE_CUSTOM);
@@ -30,7 +29,7 @@ public class ServiceCatalogMapper {
     return s;
   }
 
-  public void applyUpsert(GarageServiceEntity s, ServiceInputDTO in) {
+  public void applyUpsert(GarageServiceEntity s, ServiceDTO in) {
     s.setName(TextUtils.trimToNull(in.name()));
     s.setDescription(TextUtils.trimToNull(in.description()));
     if (in.category() != null) s.setCategory(in.category());

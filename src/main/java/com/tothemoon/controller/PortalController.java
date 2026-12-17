@@ -4,7 +4,7 @@ import com.tothemoon.dto.portal.AvailabilityDTO;
 import com.tothemoon.dto.portal.PublicGarageDTO;
 import com.tothemoon.dto.portal.PublicQuoteDTO;
 import com.tothemoon.dto.portal.PublicRequestReceiptDTO;
-import com.tothemoon.dto.request.RequestInputDTO;
+import com.tothemoon.dto.request.RequestDTO;
 import com.tothemoon.service.GarageService;
 import com.tothemoon.service.RequestQuoteService;
 import jakarta.validation.Valid;
@@ -39,7 +39,7 @@ public class PortalController {
 
   @PostMapping("/garages/{publicGarage}/requests")
   @ResponseStatus(HttpStatus.CREATED)
-  public PublicRequestReceiptDTO submit(@PathVariable long publicGarage, @Valid @RequestBody RequestInputDTO in) {
+  public PublicRequestReceiptDTO submit(@PathVariable long publicGarage, @Valid @RequestBody RequestDTO in) {
     return workflow.submitPublic(publicGarage, in);
   }
 

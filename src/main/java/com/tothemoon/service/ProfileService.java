@@ -2,13 +2,9 @@ package com.tothemoon.service;
 
 import com.tothemoon.dto.common.PageDTO;
 import com.tothemoon.dto.customer.CustomerDTO;
-import com.tothemoon.dto.customer.CustomerInputDTO;
 import com.tothemoon.dto.service.ServiceDTO;
-import com.tothemoon.dto.service.ServiceInputDTO;
 import com.tothemoon.dto.vehicle.CustomerVehicleDTO;
-import com.tothemoon.dto.vehicle.CustomerVehicleInputDTO;
 import com.tothemoon.dto.vehicle.VehicleDTO;
-import com.tothemoon.dto.vehicle.VehicleInputDTO;
 import com.tothemoon.entity.CustomerEntity;
 import com.tothemoon.entity.CustomerVehicleEntity;
 import com.tothemoon.entity.GarageServiceEntity;
@@ -58,18 +54,18 @@ public class ProfileService {
     return cm.toDto(d.find(CustomerEntity.class, g, id), true);
   }
 
-  public CustomerEntity createCustomer(long g, CustomerInputDTO in) {
+  public CustomerEntity createCustomer(long g, CustomerDTO in) {
     d.garage(g, true);
-    require(!Boolean.TRUE.equals(in.archived()), "New customer cannot be archived");
+    require(in.archivedAt() == null, "New customer cannot be archived");
     require(TextUtils.trimToNull(in.name()) != null || TextUtils.trimToNull(in.phone()) != null || TextUtils.trimToNull(in.email()) != null, "Customer identity required");
     return d.insert(cm.fromCreate(g, in));
   }
 
-  public CustomerDTO create(long g, CustomerInputDTO in) {
+  public CustomerDTO create(long g, CustomerDTO in) {
     return cm.toDto(createCustomer(g, in), true);
   }
 
-  public CustomerDTO update(long g, long id, CustomerInputDTO in) {
+  public CustomerDTO update(long g, long id, CustomerDTO in) {
     d.garage(g, true);
     CustomerEntity e = d.find(CustomerEntity.class, g, id);
     require(TextUtils.trimToNull(in.name()) != null || TextUtils.trimToNull(in.phone()) != null || TextUtils.trimToNull(in.email()) != null, "Customer identity required");
@@ -105,18 +101,18 @@ public class ProfileService {
       conflict(d.list(VehicleEntity.class, e.getGarageId(), " and e.vin=:vin", Map.of("vin", e.getVin()), "").stream().noneMatch(v -> !Objects.equals(e.getId(), v.getId())), "VIN already exists");
   }
 
-  public VehicleEntity createVehicle(long g, VehicleInputDTO in) {
+  public VehicleEntity createVehicle(long g, VehicleDTO in) {
     d.garage(g, true);
     VehicleEntity e = vm.fromCreate(g, in);
     vehicleIdentity(e);
     return d.insert(e);
   }
 
-  public VehicleDTO create(long g, VehicleInputDTO in) {
+  public VehicleDTO create(long g, VehicleDTO in) {
     return vm.toDto(createVehicle(g, in), true);
   }
 
-  public VehicleDTO update(long g, long id, VehicleInputDTO in) {
+  public VehicleDTO update(long g, long id, VehicleDTO in) {
     d.garage(g, true);
     VehicleEntity e = d.find(VehicleEntity.class, g, id);
     vm.applyUpdate(e, in);
@@ -129,7 +125,7 @@ public class ProfileService {
     return d.list(CustomerVehicleEntity.class, g, " and e.vehicleId=:v and e.endedAt is null", Map.of("v", vid), " order by e.id").stream().map(cm::toLinkDto).toList();
   }
 
-  public CustomerVehicleDTO link(long g, long vid, long cid, CustomerVehicleInputDTO in) {
+  public CustomerVehicleDTO link(long g, long vid, long cid, CustomerVehicleDTO in) {
     d.garage(g, true);
     d.find(VehicleEntity.class, g, vid);
     d.find(CustomerEntity.class, g, cid);
@@ -180,14 +176,14 @@ public class ProfileService {
     require(!Boolean.TRUE.equals(e.getBookableOnline()) || (Boolean.TRUE.equals(e.getActive()) && Boolean.TRUE.equals(e.getVisibleOnline())), "Bookable requires active and visible");
   }
 
-  public ServiceDTO create(long g, ServiceInputDTO in) {
+  public ServiceDTO create(long g, ServiceDTO in) {
     d.garage(g, true);
     GarageServiceEntity e = sm.fromUpsert(g, in);
     serviceValid(e);
     return sm.toDto(d.insert(e));
   }
 
-  public ServiceDTO update(long g, long id, ServiceInputDTO in) {
+  public ServiceDTO update(long g, long id, ServiceDTO in) {
     d.garage(g, true);
     GarageServiceEntity e = d.find(GarageServiceEntity.class, g, id);
     sm.applyUpsert(e, in);

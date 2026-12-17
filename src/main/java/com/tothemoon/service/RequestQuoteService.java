@@ -8,9 +8,7 @@ import com.tothemoon.dto.portal.PublicQuoteDTO;
 import com.tothemoon.dto.portal.PublicRequestReceiptDTO;
 import com.tothemoon.dto.quote.QuoteActionDTO;
 import com.tothemoon.dto.quote.QuoteDTO;
-import com.tothemoon.dto.quote.QuoteInputDTO;
 import com.tothemoon.dto.request.RequestDTO;
-import com.tothemoon.dto.request.RequestInputDTO;
 import com.tothemoon.dto.request.RequestUpdateDTO;
 import com.tothemoon.entity.*;
 import com.tothemoon.enums.*;
@@ -136,7 +134,7 @@ public class RequestQuoteService {
     return d.page(RequestEntity.class, g, w, a, " order by e.createdAt desc,e.id desc", p, size, r -> requestDto(r, false));
   }
 
-  public RequestDTO submit(long g, RequestInputDTO in, RequestSource source, boolean publicView) {
+  public RequestDTO submit(long g, RequestDTO in, RequestSource source, boolean publicView) {
     GarageEntity garage = d.garage(g, true);
     if (publicView && !Boolean.TRUE.equals(garage.getActive())) throw missing();
     require(in.customer() != null && (TextUtils.trimToNull(in.customer().phone()) != null || TextUtils.trimToNull(in.customer().email()) != null), "Contact required");
@@ -157,7 +155,7 @@ public class RequestQuoteService {
     r.setCustomerNote(in.customerNote());
     d.insert(r);
     int order = 0;
-    for (var item : in.items() == null ? List.<RequestInputDTO.RequestItemDTO>of() : in.items()) {
+    for (var item : in.items() == null ? List.<RequestDTO.RequestItemDTO>of() : in.items()) {
       String desc = TextUtils.trimToNull(item.description());
       if (item.serviceId() != null) {
         var svc = d.find(GarageServiceEntity.class, g, item.serviceId());
@@ -171,7 +169,7 @@ public class RequestQuoteService {
     return requestDto(r, true);
   }
 
-  public PublicRequestReceiptDTO submitPublic(long g, RequestInputDTO in) {
+  public PublicRequestReceiptDTO submitPublic(long g, RequestDTO in) {
     submit(g, in, RequestSource.WEBSITE, true);
     return new PublicRequestReceiptDTO(true, Instant.now());
   }
@@ -234,7 +232,7 @@ public class RequestQuoteService {
     return quoteDto(d.find(QuoteEntity.class, g, id), true, null);
   }
 
-  private void setItems(QuoteEntity q, QuoteInputDTO in) {
+  private void setItems(QuoteEntity q, QuoteDTO in) {
     require(in.items() != null && !in.items().isEmpty(), "Quote items required");
     quoteItems(q.getGarageId(), q.getId()).forEach(d::delete);
     long gross = 0, net = 0, vat = 0;
@@ -256,7 +254,7 @@ public class RequestQuoteService {
     q.setValidUntil(in.validUntil());
   }
 
-  public QuoteDTO createQuote(long g, long requestId, QuoteInputDTO in) {
+  public QuoteDTO createQuote(long g, long requestId, QuoteDTO in) {
     var garage = d.garage(g, true);
     var r = d.find(RequestEntity.class, g, requestId);
     conflict(open(r), "Request not open");
@@ -272,7 +270,7 @@ public class RequestQuoteService {
     return quoteDto(q, true, null);
   }
 
-  public QuoteDTO updateQuote(long g, long id, QuoteInputDTO in) {
+  public QuoteDTO updateQuote(long g, long id, QuoteDTO in) {
     d.garage(g, true);
     var q = d.find(QuoteEntity.class, g, id);
     conflict(q.getStatus() == QuoteStatus.DRAFT, "Only draft quotes can be edited");

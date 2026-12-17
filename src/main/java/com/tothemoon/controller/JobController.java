@@ -5,6 +5,7 @@ import com.tothemoon.config.PatchBody;
 import com.tothemoon.config.StaffAccess;
 import com.tothemoon.dto.common.PageDTO;
 import com.tothemoon.dto.job.*;
+import com.tothemoon.dto.job.JobDTO.JobItemDTO;
 import com.tothemoon.enums.JobStage;
 import com.tothemoon.service.JobService;
 import jakarta.servlet.http.HttpServletRequest;
@@ -50,7 +51,7 @@ public class JobController {
   @PatchMapping("/{id}")
   public JobDTO update(@PathVariable long garageId, HttpServletRequest request, @PathVariable long id, @RequestBody JsonNode body) {
     access.require(request, garageId);
-    return service.update(garageId, id, patch.read(body, UpdateJobDTO.class), patch.fields(body));
+    return service.update(garageId, id, patch.read(body, JobDTO.class), patch.fields(body));
   }
 
   @PostMapping("/{id}/reschedule")
@@ -66,7 +67,7 @@ public class JobController {
   }
 
   @PatchMapping("/{id}/items")
-  public JobDTO items(@PathVariable long garageId, HttpServletRequest request, @PathVariable long id, @RequestBody @Valid List<@Valid JobItemInputDTO> in) {
+  public JobDTO items(@PathVariable long garageId, HttpServletRequest request, @PathVariable long id, @RequestBody @Valid List<@Valid JobItemDTO> in) {
     access.require(request, garageId);
     return service.updateItems(garageId, id, in);
   }
