@@ -1,6 +1,7 @@
 package com.tothemoon.dto.request;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
+import com.fasterxml.jackson.annotation.JsonProperty;
 import com.tothemoon.dto.common.ContactDTO;
 import com.tothemoon.dto.common.VehicleIdentityDTO;
 import com.tothemoon.enums.*;
@@ -14,27 +15,27 @@ import java.util.List;
 
 @JsonInclude(JsonInclude.Include.NON_NULL)
 public record RequestDTO(
-  Long id,
-  Long customerId,
-  Long vehicleId,
-  Long latestQuoteId,
-  Long latestQuoteTotalCents,
-  String requestNumber,
-  String displayStatus,
+  @JsonProperty(access = JsonProperty.Access.READ_ONLY) Long id,
+  @JsonProperty(access = JsonProperty.Access.READ_ONLY) Long customerId,
+  @JsonProperty(access = JsonProperty.Access.READ_ONLY) Long vehicleId,
+  @JsonProperty(access = JsonProperty.Access.READ_ONLY) Long latestQuoteId,
+  @JsonProperty(access = JsonProperty.Access.READ_ONLY) Long latestQuoteTotalCents,
+  @JsonProperty(access = JsonProperty.Access.READ_ONLY) String requestNumber,
+  @JsonProperty(access = JsonProperty.Access.READ_ONLY) String displayStatus,
   String customerNote,
-  String internalNote,
+  @JsonProperty(access = JsonProperty.Access.READ_ONLY) String internalNote,
   @NotNull RequestType type,
-  RequestStatus status,
-  RequestSource source,
+  @JsonProperty(access = JsonProperty.Access.READ_ONLY) RequestStatus status,
+  @JsonProperty(access = JsonProperty.Access.READ_ONLY) RequestSource source,
   ContactChannel contactChannel,
   @Valid ContactDTO customer,
   @Valid VehicleIdentityDTO vehicle,
-  @Valid List<RequestItemDTO> items,
+  @Valid List<@NotNull RequestItemDTO> items,
   LocalDate preferredDate,
   BookingBucket preferredBucket,
-  QuoteStatus latestQuoteStatus,
-  Instant createdAt,
-  RequestClosedReason closedReason
+  @JsonProperty(access = JsonProperty.Access.READ_ONLY) QuoteStatus latestQuoteStatus,
+  @JsonProperty(access = JsonProperty.Access.READ_ONLY) Instant createdAt,
+  @JsonProperty(access = JsonProperty.Access.READ_ONLY) RequestClosedReason closedReason
 ) {
   public record RequestItemDTO(
     Long serviceId,

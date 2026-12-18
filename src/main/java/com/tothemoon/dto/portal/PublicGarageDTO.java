@@ -1,7 +1,7 @@
 package com.tothemoon.dto.portal;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
-import com.tothemoon.dto.garage.GarageDTO.BusinessHoursDTO;
+import com.tothemoon.dto.garage.GarageSettingsDTO.BusinessHours;
 import com.tothemoon.enums.ItemUnit;
 import com.tothemoon.enums.PricingType;
 import jakarta.validation.Valid;
@@ -19,7 +19,7 @@ public record PublicGarageDTO(
   String eircode,
   String timezone,
   String currency,
-  @Valid List<BusinessHoursDTO> businessHours,
+  @Valid List<BusinessHours> businessHours,
   @Valid List<PublicServiceDTO> services
 ) {
   public record PublicServiceDTO(

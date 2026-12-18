@@ -23,11 +23,11 @@ public class QuoteMapper {
   }
 
   public QuoteDTO toDto(QuoteEntity q, List<QuoteItemEntity> items, boolean detail, String shareUrl) {
-    return new QuoteDTO(q.getId(), q.getRequestId(), q.getSubtotalCents(), q.getVatTotalCents(), q.getTotalCents(), q.getQuoteNumber(), q.getCurrency(), q.getCustomerNote(), q.getDecisionActor(), detail ? q.getDecisionNote() : null, q.getCancellationReason(), shareUrl, q.getVersion(), q.getStatus(), detail ? items.stream().map(this::toItemDto).toList() : null, q.getValidUntil(), q.getPublishedAt(), q.getAcceptedAt(), q.getDeclinedAt(), q.getDecisionChannel());
+    return new QuoteDTO(q.getId(), q.getRequestId(), q.getSubtotalCents(), q.getVatTotalCents(), q.getTotalCents(), q.getQuoteNumber(), q.getCurrency(), q.getCustomerNote(), q.getDecisionActor(), detail ? q.getDecisionNote() : null, q.getCancellationReason(), shareUrl, q.getVersion(), q.effectiveStatus(), detail ? items.stream().map(this::toItemDto).toList() : null, q.getValidUntil(), q.getPublishedAt(), q.getAcceptedAt(), q.getDeclinedAt(), q.getDecisionChannel());
   }
 
   public PublicQuoteDTO toPublic(QuoteEntity q, String vehicleDisplay, List<QuoteItemEntity> items) {
-    return new PublicQuoteDTO(q.getQuoteNumber(), vehicleDisplay, q.getCurrency(), q.getCustomerNote(), q.getVersion(), q.getStatus(), items.stream().map(this::toPublicItemDto).toList(), q.getSubtotalCents(), q.getVatTotalCents(), q.getTotalCents(), q.getValidUntil());
+    return new PublicQuoteDTO(q.getQuoteNumber(), vehicleDisplay, q.getCurrency(), q.getCustomerNote(), q.getVersion(), q.effectiveStatus(), items.stream().map(this::toPublicItemDto).toList(), q.getSubtotalCents(), q.getVatTotalCents(), q.getTotalCents(), q.getValidUntil());
   }
 
   public QuoteItemEntity fromItemInput(Long garageId, Long quoteId, QuoteItemDTO in, int sortOrder) {

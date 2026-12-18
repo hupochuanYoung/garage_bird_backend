@@ -5,6 +5,5 @@ public enum RequestStatus {
   IN_REVIEW,
   AWAITING_CUSTOMER,
   CONVERTED,
-  CLOSED,
-  SPAM
+  CLOSED
 }

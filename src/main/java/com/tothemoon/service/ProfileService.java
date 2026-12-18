@@ -3,7 +3,6 @@ package com.tothemoon.service;
 import com.tothemoon.dto.common.PageDTO;
 import com.tothemoon.dto.customer.CustomerDTO;
 import com.tothemoon.dto.service.ServiceDTO;
-import com.tothemoon.dto.vehicle.CustomerVehicleDTO;
 import com.tothemoon.dto.vehicle.VehicleDTO;
 import com.tothemoon.entity.CustomerEntity;
 import com.tothemoon.entity.CustomerVehicleEntity;
@@ -21,6 +20,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Instant;
 import java.util.List;
+import java.util.HashMap;
 import java.util.Objects;
 
 import static com.tothemoon.util.Preconditions.*;
@@ -58,7 +58,7 @@ public class ProfileService {
 
   public CustomerEntity createCustomer(long g, CustomerDTO in) {
     garages.lockOrThrow(g);
-    require(in.archivedAt() == null, "New customer cannot be archived");
+    require(!Boolean.TRUE.equals(in.archived()), "New customer cannot be archived");
     require(TextUtils.trimToNull(in.name()) != null || TextUtils.trimToNull(in.phone()) != null || TextUtils.trimToNull(in.email()) != null, "Customer identity required");
     return customers.saveAndFlush(cm.fromCreate(g, in));
   }
@@ -78,11 +78,14 @@ public class ProfileService {
   public PageDTO<VehicleDTO> vehicles(long g, String search, Long customerId, int p, int size) {
     if (customerId != null) customers.getOrThrow(g, customerId);
     String reg = TextUtils.normalizeReg(search);
-    return toPage(vehicles.filter(g, customerId, TextUtils.likePattern(search), reg == null ? null : "%" + reg + "%", pageable(p, size)), e -> vm.toDto(e, false));
+    return toPage(vehicles.filter(g, customerId, TextUtils.likePattern(search), reg == null ? null : "%" + reg + "%", pageable(p, size)), e -> vm.toDto(e, null));
   }
 
   public VehicleDTO vehicle(long g, long id) {
-    return vm.toDto(vehicles.getOrThrow(g, id), true);
+    var vehicle = vehicles.getOrThrow(g, id);
+    var customers = links.findByGarageIdAndVehicleIdAndEndedAtIsNullOrderByIdAsc(g, id).stream()
+      .map(link -> new VehicleDTO.CustomerLink(link.getCustomerId(), link.getRelationship())).toList();
+    return vm.toDto(vehicle, customers);
   }
 
   private void vehicleIdentity(VehicleEntity e) {
@@ -97,11 +100,13 @@ public class ProfileService {
     garages.lockOrThrow(g);
     VehicleEntity e = vm.fromCreate(g, in);
     vehicleIdentity(e);
-    return vehicles.saveAndFlush(e);
+    vehicles.saveAndFlush(e);
+    replaceLinks(g, e.getId(), in.customers());
+    return e;
   }
 
   public VehicleDTO create(long g, VehicleDTO in) {
-    return vm.toDto(createVehicle(g, in), true);
+    return vehicle(g, createVehicle(g, in).getId());
   }
 
   public VehicleDTO update(long g, long id, VehicleDTO in) {
@@ -109,43 +114,40 @@ public class ProfileService {
     VehicleEntity e = vehicles.getOrThrow(g, id);
     vm.applyUpdate(e, in);
     vehicleIdentity(e);
-    return vm.toDto(e, true);
+    replaceLinks(g, id, in.customers());
+    return vehicle(g, id);
   }
 
-  public List<CustomerVehicleDTO> links(long g, long vid) {
-    vehicles.getOrThrow(g, vid);
-    return links.findByGarageIdAndVehicleIdAndEndedAtIsNullOrderByIdAsc(g, vid).stream().map(cm::toLinkDto).toList();
-  }
+  private void replaceLinks(long g, long vehicleId, List<VehicleDTO.CustomerLink> desired) {
+    if (desired == null) return;
+    var active = new HashMap<Long, CustomerVehicleEntity>();
+    for (var link : links.findByGarageIdAndVehicleIdAndEndedAtIsNullOrderByIdAsc(g, vehicleId))
+      active.put(link.getCustomerId(), link);
 
-  public CustomerVehicleDTO link(long g, long vid, long cid, CustomerVehicleDTO in) {
-    garages.lockOrThrow(g);
-    vehicles.getOrThrow(g, vid);
-    customers.getOrThrow(g, cid);
-    CustomerVehicleEntity l = links.findByGarageIdAndVehicleIdAndCustomerIdAndEndedAtIsNull(g, vid, cid).stream().findFirst().orElse(null);
-    if (l == null) {
-      l = new CustomerVehicleEntity();
-      l.setGarageId(g);
-      l.setCustomerId(cid);
-      l.setVehicleId(vid);
-      l.setRelationship(in.relationship());
-      links.saveAndFlush(l);
-    } else l.setRelationship(in.relationship());
-    return cm.toLinkDto(l);
-  }
-
-  public void unlink(long g, long vid, long cid) {
-    garages.lockOrThrow(g);
-    vehicles.getOrThrow(g, vid);
-    customers.getOrThrow(g, cid);
-    links.findByGarageIdAndVehicleIdAndCustomerIdAndEndedAtIsNull(g, vid, cid).forEach(l -> l.setEndedAt(Instant.now()));
+    var seen = new java.util.HashSet<Long>();
+    for (var row : desired) {
+      require(seen.add(row.customerId()), "Duplicate customer link");
+      var link = active.remove(row.customerId());
+      if (link == null) {
+        var customer = customers.getOrThrow(g, row.customerId());
+        conflict(customer.getArchivedAt() == null, "Customer is archived");
+        link = new CustomerVehicleEntity();
+        link.setGarageId(g);
+        link.setVehicleId(vehicleId);
+        link.setCustomerId(row.customerId());
+        link.setRelationship(row.relationship());
+        links.save(link);
+      } else {
+        link.setRelationship(row.relationship());
+      }
+    }
+    var now = Instant.now();
+    active.values().forEach(link -> link.setEndedAt(now));
+    links.flush();
   }
 
   public List<ServiceDTO> services(long g, String search, ServiceCategory category, Boolean active) {
     return catalog.filter(g, category, active != null, Boolean.TRUE.equals(active), TextUtils.likePattern(search)).stream().map(sm::toDto).toList();
-  }
-
-  public ServiceDTO service(long g, long id) {
-    return sm.toDto(catalog.getOrThrow(g, id));
   }
 
   private void serviceValid(GarageServiceEntity e) {

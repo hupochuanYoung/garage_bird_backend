@@ -1,18 +1,15 @@
--- GARAGE BIRD BACKEND - V6
+-- GARAGE BIRD BACKEND - V7
 -- PostgreSQL (not MySQL/SQLite).
 -- DEV/TEST ONLY. Run on a new, empty database/schema.
 -- This file creates 14 business tables and inserts 70 fictional test rows.
--- No DROP/TRUNCATE: existing data is not deleted. If tables already exist,
--- use a fresh local development database or the separate fixture script.
--- For Spring Boot + Flyway: let Flyway create the schema with V1__init_schema.sql;
--- then use the standalone V6 seed script. Do NOT run both schema paths.
+-- This is a standalone alternative to Flyway V1, which includes the same fixtures.
+-- Use only one initialization path.
 -- Public quote tokens in the fixture are NULL intentionally: generate test
 -- tokens via the application; do not treat these rows as active public links.
 
-BEGIN;
 SET LOCAL TIME ZONE 'UTC';
 
--- Garage Bird MVP schema (spec V6). PostgreSQL.
+-- Garage Bird MVP schema (spec V7). PostgreSQL.
 -- Composite (garage_id, x_id) foreign keys prevent cross-tenant references at the database level.
 
 CREATE TABLE garage (
@@ -194,6 +191,11 @@ CREATE TABLE request (
   closed_reason varchar(40),
   created_at timestamptz NOT NULL,
   updated_at timestamptz NOT NULL,
+  CONSTRAINT ck_request_status CHECK (status IN ('PENDING','IN_REVIEW','AWAITING_CUSTOMER','CONVERTED','CLOSED')),
+  CONSTRAINT ck_request_closed_reason CHECK (closed_reason IN ('DECLINED','EXPIRED','CANCELLED','DUPLICATE','SPAM','OTHER')),
+  CONSTRAINT ck_request_close CHECK ((status = 'CLOSED') = (closed_at IS NOT NULL)
+    AND (status = 'CLOSED') = (closed_reason IS NOT NULL)),
+  CONSTRAINT ck_request_converted CHECK (status <> 'CONVERTED' OR (customer_id IS NOT NULL AND vehicle_id IS NOT NULL)),
   CONSTRAINT uq_request_tenant_id UNIQUE (garage_id, id),
   CONSTRAINT fk_request_garage FOREIGN KEY (garage_id) REFERENCES garage (id),
   CONSTRAINT fk_request_customer FOREIGN KEY (garage_id, customer_id) REFERENCES customer (garage_id, id),
@@ -260,6 +262,7 @@ CREATE TABLE quote (
 ALTER TABLE quote ADD CONSTRAINT uq_quote_number_version UNIQUE (garage_id, quote_number, version);
 ALTER TABLE quote ADD CONSTRAINT uq_quote_request_version UNIQUE (garage_id, request_id, version);
 ALTER TABLE quote ADD CONSTRAINT ck_quote_version CHECK (version >= 1);
+CREATE UNIQUE INDEX uq_quote_active ON quote (garage_id, request_id) WHERE status IN ('PUBLISHED', 'ACCEPTED');
 CREATE INDEX ix_quote_status ON quote (garage_id, status, valid_until);
 
 CREATE TABLE quote_item (
@@ -385,8 +388,8 @@ CREATE UNIQUE INDEX uq_job_idempotency ON job (garage_id, idempotency_key) WHERE
 ALTER TABLE job ADD CONSTRAINT ck_job_idempotency_pair CHECK ((idempotency_key IS NULL) = (creation_fingerprint IS NULL));
 CREATE UNIQUE INDEX uq_quote_public_token ON quote (public_token_hash) WHERE public_token_hash IS NOT NULL;
 
--- Garage Bird V6: development/test fixtures (14 tables, 70 rows, 2 garages).
--- Run against an EMPTY V6 schema only. No real customers, no production data.
+-- Garage Bird V7: development/test fixtures (14 tables, 70 rows, 2 garages).
+-- Run against an EMPTY V7 schema only. No real customers, no production data.
 -- Fixed identities are intentional; sequences are synchronized below.
 
 -- GARAGE: 2 rows
@@ -441,7 +444,7 @@ INSERT INTO request (id, garage_id, customer_id, vehicle_id, request_number, typ
   (3, 1, NULL, NULL, 'R-0003', 'BOOKING', 'WEBSITE', 'PENDING', '{"schema_version":1,"snapshot_at":"2026-12-17T09:00:00Z","name":"James Hart","phone":"+447700900006","email":null}'::jsonb, '{"schema_version":1,"snapshot_at":"2026-12-17T09:00:00Z","make":"Ford","model":"Focus","year":2015,"reg_country":"IE"}'::jsonb, NULL, '2026-12-21', 'MORNING', NULL, NULL, NULL, NULL, NULL, '2026-12-17T09:00:00Z', '2026-12-17T09:00:00Z'),
   (4, 1, 1, 2, 'R-0004', 'QUOTE', 'WEBSITE', 'CONVERTED', '{"schema_version":1,"snapshot_at":"2026-12-17T09:00:00Z","id":1,"name":"Conor Walsh","phone":"+447700900001","email":null,"preferred_contact":"PHONE"}'::jsonb, '{"schema_version":1,"snapshot_at":"2026-12-17T09:00:00Z","id":2,"garage_id":1,"reg_number":"LM21 ABC","reg_number_normalized":"LM21ABC","reg_country":"GB","vin":null,"make":"BMW","model":"118i","variant":null,"year":2021,"fuel_type":null,"engine_size_cc":null,"transmission":null,"color":null,"last_odometer_value":null,"last_odometer_unit":null,"nct_due_date":null,"last_service_date":null,"internal_note":null,"created_at":"2026-12-17T09:00:00Z","updated_at":"2026-12-17T09:00:00Z"}'::jsonb, NULL, '2026-12-21', 'AFTERNOON', NULL, NULL, NULL, NULL, NULL, '2026-12-17T09:00:00Z', '2026-12-17T10:05:00Z'),
   (5, 1, NULL, NULL, 'R-0005', 'QUOTE', 'WEBSITE', 'CLOSED', '{"schema_version":1,"snapshot_at":"2026-12-17T09:00:00Z","name":"Niamh Byrne","phone":"+447700900007","email":null}'::jsonb, '{"schema_version":1,"snapshot_at":"2026-12-17T09:00:00Z","make":"Volkswagen","model":"Golf","year":2018,"reg_country":"IE"}'::jsonb, NULL, NULL, NULL, NULL, NULL, NULL, '2026-12-17T12:00:00Z', 'DECLINED', '2026-12-17T09:00:00Z', '2026-12-17T12:00:00Z'),
-  (6, 1, NULL, NULL, 'R-0006', 'BOOKING', 'WEBSITE', 'SPAM', '{}'::jsonb, '{}'::jsonb, NULL, NULL, NULL, NULL, NULL, NULL, '2026-12-17T09:00:00Z', 'SPAM', '2026-12-17T09:00:00Z', '2026-12-17T09:00:00Z');
+  (6, 1, NULL, NULL, 'R-0006', 'BOOKING', 'WEBSITE', 'CLOSED', '{}'::jsonb, '{}'::jsonb, NULL, NULL, NULL, NULL, NULL, NULL, '2026-12-17T09:00:00Z', 'SPAM', '2026-12-17T09:00:00Z', '2026-12-17T09:00:00Z');
 
 -- REQUEST_ITEM: 8 rows
 INSERT INTO request_item (id, garage_id, request_id, service_id, description, quantity_hundredths, note, sort_order) VALUES
@@ -516,5 +519,3 @@ SELECT setval(pg_get_serial_sequence('quote_item', 'id'), COALESCE(MAX(id), 1), 
 SELECT setval(pg_get_serial_sequence('job', 'id'), COALESCE(MAX(id), 1), MAX(id) IS NOT NULL) FROM job;
 SELECT setval(pg_get_serial_sequence('job_item', 'id'), COALESCE(MAX(id), 1), MAX(id) IS NOT NULL) FROM job_item;
 SELECT setval(pg_get_serial_sequence('job_status_change', 'id'), COALESCE(MAX(id), 1), MAX(id) IS NOT NULL) FROM job_status_change;
-
-COMMIT;

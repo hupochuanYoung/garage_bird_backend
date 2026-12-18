@@ -3,7 +3,10 @@ package com.tothemoon.service;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.tothemoon.dto.common.PageDTO;
 import com.tothemoon.dto.dashboard.DashboardDTO;
-import com.tothemoon.dto.job.*;
+import com.tothemoon.dto.job.CreateJobDTO;
+import com.tothemoon.dto.job.JobDTO;
+import com.tothemoon.dto.job.JobScheduleDTO;
+import com.tothemoon.dto.job.JobStageDTO;
 import com.tothemoon.entity.*;
 import com.tothemoon.enums.*;
 import com.tothemoon.mapper.CustomerMapper;
@@ -67,16 +70,12 @@ public class JobService {
     return Boolean.TRUE.equals(b);
   }
 
+  /**
+   * Board-style workflow: a job can move from any stage to any other stage, forwards, backwards or jumping.
+   * The per-target requirements (reason, priced items, capacity) are checked in {@link #stage}.
+   */
   public static boolean permitted(JobStage from, JobStage to) {
-    return switch (from) {
-      case BOOKED -> List.of(JobStage.CHECKED_IN, JobStage.CANCELLED, JobStage.NO_SHOW).contains(to);
-      case CHECKED_IN -> List.of(JobStage.IN_PROGRESS, JobStage.CANCELLED).contains(to);
-      case IN_PROGRESS -> List.of(JobStage.ON_HOLD, JobStage.READY, JobStage.CANCELLED).contains(to);
-      case ON_HOLD -> List.of(JobStage.IN_PROGRESS, JobStage.CANCELLED).contains(to);
-      case READY -> to == JobStage.COLLECTED;
-      case CANCELLED, NO_SHOW -> to == JobStage.BOOKED;
-      case COLLECTED -> false;
-    };
+    return from != to;
   }
 
   private List<JobItemEntity> items(long g, long id) {
@@ -173,7 +172,7 @@ public class JobService {
     RequestEntity r = in.requestId() == null ? null : requests.getOrThrow(g, in.requestId());
     QuoteEntity q = in.acceptedQuoteId() == null ? null : quotes.getOrThrow(g, in.acceptedQuoteId());
     if (r != null) {
-      conflict(!List.of(RequestStatus.CLOSED, RequestStatus.SPAM, RequestStatus.CONVERTED).contains(r.getStatus()), "Request not open");
+      conflict(r.isOpen(), "Request not open");
       if (q == null)
         conflict(!quotes.existsByGarageIdAndRequestIdAndStatus(g, r.getId(), QuoteStatus.ACCEPTED), "Use accepted quote");
       require(in.items() == null || in.items().isEmpty(), "Converted request items are copied");
@@ -252,19 +251,24 @@ public class JobService {
     if (r != null) {
       r.setCustomerId(c.getId());
       r.setVehicleId(v.getId());
+      for (var version : quotes.findByGarageIdAndRequestIdOrderByVersionDesc(g, r.getId())) {
+        if (version.getStatus() == QuoteStatus.DRAFT || version.getStatus() == QuoteStatus.PUBLISHED) {
+          version.cancel("CONVERTED");
+        }
+      }
       r.setStatus(RequestStatus.CONVERTED);
     }
     log(j, null, j.getStage(), actor, over ? in.overCapacityReason() : null);
     return new Creation(map(j, true), true);
   }
 
-  public JobDTO update(long g, long id, JobDTO in, Set<String> fields) {
+  public JobDTO update(long g, long id, JobDTO jobDTO) {
     garages.lockOrThrow(g);
     var j = jobs.getOrThrow(g, id);
     conflict(j.getStage() != JobStage.COLLECTED, "Collected job is read-only");
-    if (fields.contains("estimatedMinutes")) j.setEstimatedMinutes(in.estimatedMinutes());
-    if (fields.contains("customerNote")) j.setCustomerNote(in.customerNote());
-    if (fields.contains("internalNote")) j.setInternalNote(in.internalNote());
+    if (jobDTO.estimatedMinutes() != null) j.setEstimatedMinutes(jobDTO.estimatedMinutes());
+    if (jobDTO.customerNote() != null) j.setCustomerNote(com.tothemoon.util.TextUtils.trimToNull(jobDTO.customerNote()));
+    if (jobDTO.internalNote() != null) j.setInternalNote(com.tothemoon.util.TextUtils.trimToNull(jobDTO.internalNote()));
     return map(j, true);
   }
 
@@ -289,11 +293,9 @@ public class JobService {
     if (from == to) return map(j, true);
     conflict(permitted(from, to), "Illegal stage transition");
     if (to == JobStage.BOOKED) {
-      conflict(j.getOdometerValue() == null, "Cannot restore checked-in job");
       boolean over = yes(in.allowOverCapacity());
       require(!over || overPermission, "Over-capacity requires administrator");
       gs.checkBooking(garage, j.getScheduledDate(), j.getScheduledBucket(), id, over, in.overCapacityReason());
-      j.setCancellationReason(null);
       overNote(j, over, in.overCapacityReason());
     }
     if (to == JobStage.ON_HOLD) {
@@ -303,7 +305,7 @@ public class JobService {
     if (to == JobStage.CANCELLED || to == JobStage.NO_SHOW) {
       require(in.reason() != null && !in.reason().isBlank(), "Reason required");
       j.setCancellationReason(in.reason());
-    }
+    } else j.setCancellationReason(null);
     if (to == JobStage.CHECKED_IN) mileage(j, in.odometerValue(), in.odometerUnit());
     if (to == JobStage.READY) {
       var live = items(g, id).stream().filter(x -> x.getStatus() != JobItemStatus.CANCELLED).toList();
@@ -326,7 +328,7 @@ public class JobService {
     conflict(!List.of(JobStage.READY, JobStage.COLLECTED, JobStage.CANCELLED, JobStage.NO_SHOW).contains(j.getStage()), "Job items are read-only");
     int order = items(g, id).stream().mapToInt(JobItemEntity::getSortOrder).max().orElse(0) + 1;
     for (var x : in) {
-      require(x.operation() != null, "Explicit item operation required");
+      require(x != null && x.operation() != null, "Explicit item operation required");
       switch (x.operation()) {
         case ADD -> {
           require(x.id() == null, "ADD cannot include id");
@@ -365,7 +367,25 @@ public class JobService {
     var js = jobs.findAllByGarageIdOrderByIdAsc(g);
     var pending = Set.of(RequestStatus.PENDING, RequestStatus.IN_REVIEW);
     var booked = js.stream().filter(j -> j.getScheduledDate() != null && !List.of(JobStage.CANCELLED, JobStage.NO_SHOW).contains(j.getStage())).toList();
-    return new DashboardDTO((int) rs.stream().filter(r -> r.getType() == RequestType.BOOKING && pending.contains(r.getStatus())).count(), (int) rs.stream().filter(r -> r.getType() == RequestType.QUOTE && pending.contains(r.getStatus())).count(), (int) qs.stream().filter(q -> q.getStatus() == QuoteStatus.PUBLISHED && q.getValidUntil() != null && q.getValidUntil().isAfter(Instant.now())).count(), (int) qs.stream().filter(q -> q.getStatus() == QuoteStatus.ACCEPTED && js.stream().noneMatch(j -> Objects.equals(j.getQuoteId(), q.getId())) && rs.stream().anyMatch(r -> Objects.equals(r.getId(), q.getRequestId()) && r.getStatus() == RequestStatus.AWAITING_CUSTOMER)).count(), (int) booked.stream().filter(j -> today.equals(j.getScheduledDate())).count(), (int) booked.stream().filter(j -> today.plusDays(1).equals(j.getScheduledDate())).count(), (int) booked.stream().filter(j -> j.getStage() == JobStage.BOOKED && !j.getScheduledDate().isAfter(today)).count(), count(js, JobStage.IN_PROGRESS), count(js, JobStage.ON_HOLD), count(js, JobStage.READY));
+    var converted = new HashSet<Long>();
+    for (var job : js) if (job.getRequestId() != null) converted.add(job.getRequestId());
+    var accepted = new HashSet<Long>();
+    var published = new HashSet<Long>();
+    for (var quote : qs) {
+      if (quote.getStatus() == QuoteStatus.ACCEPTED) accepted.add(quote.getRequestId());
+      if (quote.effectiveStatus() == QuoteStatus.PUBLISHED) published.add(quote.getRequestId());
+    }
+    var waiting = rs.stream().filter(r -> r.getStatus() == RequestStatus.AWAITING_CUSTOMER
+      && !converted.contains(r.getId())).toList();
+    return new DashboardDTO(
+      (int) rs.stream().filter(r -> r.getType() == RequestType.BOOKING && pending.contains(r.getStatus())).count(),
+      (int) rs.stream().filter(r -> r.getType() == RequestType.QUOTE && pending.contains(r.getStatus())).count(),
+      (int) waiting.stream().filter(r -> published.contains(r.getId())).count(),
+      (int) waiting.stream().filter(r -> accepted.contains(r.getId())).count(),
+      (int) booked.stream().filter(j -> today.equals(j.getScheduledDate())).count(),
+      (int) booked.stream().filter(j -> today.plusDays(1).equals(j.getScheduledDate())).count(),
+      (int) booked.stream().filter(j -> j.getStage() == JobStage.BOOKED && !j.getScheduledDate().isAfter(today)).count(),
+      count(js, JobStage.IN_PROGRESS), count(js, JobStage.ON_HOLD), count(js, JobStage.READY));
   }
 
   private int count(List<JobEntity> jobs, JobStage s) {

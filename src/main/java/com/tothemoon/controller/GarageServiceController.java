@@ -25,12 +25,6 @@ public class GarageServiceController {
     return service.services(garageId, search, category, active);
   }
 
-  @GetMapping("/{id}")
-  @RequireStaff
-  public ServiceDTO get(@PathVariable long garageId, @PathVariable long id) {
-    return service.service(garageId, id);
-  }
-
   @PostMapping("")
   @ResponseStatus(HttpStatus.CREATED)
   @RequireStaff

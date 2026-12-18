@@ -18,6 +18,9 @@ public interface JobRepository extends TenantRepository<JobEntity> {
 
   Optional<JobEntity> findByGarageIdAndRequestId(Long garageId, Long requestId);
 
+  @Query("select j.requestId from JobEntity j where j.garageId = :garageId and j.requestId in :ids")
+  List<Long> convertedRequestIds(@Param("garageId") Long garageId, @Param("ids") List<Long> ids);
+
   boolean existsByGarageIdAndRequestId(Long garageId, Long requestId);
 
   Optional<JobEntity> findByGarageIdAndQuoteId(Long garageId, Long quoteId);

@@ -96,6 +96,16 @@ public class RequestEntity {
   @Column(name = "updated_at", nullable = false)
   private Instant updatedAt;
 
+  public boolean isOpen() {
+    return status != RequestStatus.CLOSED && status != RequestStatus.CONVERTED;
+  }
+
+  public void close(RequestClosedReason reason) {
+    status = RequestStatus.CLOSED;
+    closedReason = java.util.Objects.requireNonNull(reason);
+    closedAt = Instant.now();
+  }
+
   @Override
   public boolean equals(Object o) {
     return this == o || (o instanceof RequestEntity other && id != null && id.equals(other.id));

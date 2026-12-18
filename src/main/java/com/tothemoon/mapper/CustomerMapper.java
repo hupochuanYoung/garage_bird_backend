@@ -1,9 +1,7 @@
 package com.tothemoon.mapper;
 
 import com.tothemoon.dto.customer.CustomerDTO;
-import com.tothemoon.dto.vehicle.CustomerVehicleDTO;
 import com.tothemoon.entity.CustomerEntity;
-import com.tothemoon.entity.CustomerVehicleEntity;
 import com.tothemoon.util.TextUtils;
 import org.springframework.stereotype.Component;
 
@@ -14,11 +12,7 @@ import java.util.Map;
 @Component
 public class CustomerMapper {
   public CustomerDTO toDto(CustomerEntity c, boolean detail) {
-    return new CustomerDTO(c.getId(), c.getName(), c.getPhone(), c.getEmail(), detail ? c.getInternalNote() : null, c.getPreferredContact(), c.getArchivedAt());
-  }
-
-  public CustomerVehicleDTO toLinkDto(CustomerVehicleEntity l) {
-    return new CustomerVehicleDTO(l.getCustomerId(), l.getVehicleId(), l.getRelationship());
+    return new CustomerDTO(c.getId(), c.getName(), c.getPhone(), c.getEmail(), detail ? c.getInternalNote() : null, c.getPreferredContact(), c.getArchivedAt() != null, c.getArchivedAt());
   }
 
   public CustomerEntity fromCreate(Long garageId, CustomerDTO in) {
@@ -39,8 +33,8 @@ public class CustomerMapper {
     c.setPreferredContact(in.preferredContact());
     c.setInternalNote(TextUtils.trimToNull(in.internalNote()));
     // Client only signals archived/not; the timestamp is always server-generated.
-    if (in.archivedAt() != null && c.getArchivedAt() == null) c.setArchivedAt(Instant.now());
-    if (in.archivedAt() == null) c.setArchivedAt(null);
+    if (Boolean.TRUE.equals(in.archived()) && c.getArchivedAt() == null) c.setArchivedAt(Instant.now());
+    if (Boolean.FALSE.equals(in.archived())) c.setArchivedAt(null);
   }
 
   /**

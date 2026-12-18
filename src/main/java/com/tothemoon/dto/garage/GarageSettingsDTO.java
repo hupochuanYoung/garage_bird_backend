@@ -1,18 +1,20 @@
 package com.tothemoon.dto.garage;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
+import com.fasterxml.jackson.annotation.JsonProperty;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.PositiveOrZero;
 
 import java.math.BigDecimal;
+import java.time.LocalDate;
 import java.time.LocalTime;
 import java.util.List;
 
 @JsonInclude(JsonInclude.Include.NON_NULL)
-public record GarageDTO(
-  Long id,
+public record GarageSettingsDTO(
+  @JsonProperty(access = JsonProperty.Access.READ_ONLY) Long id,
   String name,
   String phone,
   @Email String email,
@@ -28,9 +30,13 @@ public record GarageDTO(
   @PositiveOrZero Integer maxDailyCapacity,
   @PositiveOrZero Integer leadTimeHours,
   Boolean active,
-  @Valid List<BusinessHoursDTO> businessHours
+  @Valid List<@NotNull BusinessHours> businessHours,
+  @Valid List<@NotNull Closure> closures
 ) {
-  public record BusinessHoursDTO(
+  public record Closure(@NotNull LocalDate startDate, @NotNull LocalDate endDate, String reason) {
+  }
+
+  public record BusinessHours(
     @NotNull Integer dayOfWeek,
     @NotNull LocalTime openTime,
     @NotNull LocalTime closeTime

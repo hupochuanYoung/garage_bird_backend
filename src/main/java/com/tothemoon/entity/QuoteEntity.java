@@ -96,6 +96,18 @@ public class QuoteEntity {
   @Column(name = "updated_at", nullable = false)
   private Instant updatedAt;
 
+  public QuoteStatus effectiveStatus() {
+    return status == QuoteStatus.PUBLISHED && validUntil != null && !validUntil.isAfter(Instant.now())
+      ? QuoteStatus.EXPIRED : status;
+  }
+
+  public void cancel(String reason) {
+    status = QuoteStatus.CANCELLED;
+    cancellationReason = reason;
+    publicTokenHash = null;
+    publicTokenExpiresAt = null;
+  }
+
   @Override
   public boolean equals(Object o) {
     return this == o || (o instanceof QuoteEntity other && id != null && id.equals(other.id));

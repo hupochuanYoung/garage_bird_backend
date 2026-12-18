@@ -24,20 +24,20 @@ public interface RequestRepository extends TenantRepository<RequestEntity> {
   /**
    * List filter. {@code type}, {@code status} and {@code pattern} are optional (null = not applied).
    *
-   * @param awaitingBooking when true, only requests that have an accepted quote but no job yet
+   * @param awaitingBooking null for no filter, otherwise match the derived booking flag
    * @param accepted        the quote status that counts as accepted (only used with {@code awaitingBooking})
    * @param pattern         lower-case LIKE pattern such as {@code %abc%}
    */
   @Query("select r from RequestEntity r where r.garageId = :garageId"
     + " and (:type is null or r.type = :type)"
     + " and (:status is null or r.status = :status)"
-    + " and (:awaitingBooking = false or (exists (select q.id from QuoteEntity q where q.garageId = r.garageId and q.requestId = r.id and q.status = :accepted)"
-    + " and not exists (select j.id from JobEntity j where j.garageId = r.garageId and j.requestId = r.id)))"
+    + " and (cast(:awaitingBooking as boolean) is null or :awaitingBooking = case when exists (select q.id from QuoteEntity q where q.garageId = r.garageId and q.requestId = r.id and q.status = :accepted)"
+    + " and not exists (select j.id from JobEntity j where j.garageId = r.garageId and j.requestId = r.id) then true else false end)"
     + " and (cast(:pattern as string) is null or lower(r.requestNumber) like cast(:pattern as string)"
     + " or lower(cast(r.customerSnapshotJson as String)) like cast(:pattern as string)"
     + " or lower(cast(r.vehicleSnapshotJson as String)) like cast(:pattern as string))"
     + " order by r.createdAt desc, r.id desc")
   Page<RequestEntity> filter(@Param("garageId") Long garageId, @Param("type") RequestType type, @Param("status") RequestStatus status,
-                             @Param("awaitingBooking") boolean awaitingBooking, @Param("accepted") QuoteStatus accepted,
+                             @Param("awaitingBooking") Boolean awaitingBooking, @Param("accepted") QuoteStatus accepted,
                              @Param("pattern") String pattern, Pageable pageable);
 }

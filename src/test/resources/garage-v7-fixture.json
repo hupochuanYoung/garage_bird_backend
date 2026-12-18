@@ -545,7 +545,7 @@
       "request_number": "R-0006",
       "type": "BOOKING",
       "source": "WEBSITE",
-      "status": "SPAM",
+      "status": "CLOSED",
       "customer_snapshot_json": {},
       "vehicle_snapshot_json": {},
       "contact_channel": null,

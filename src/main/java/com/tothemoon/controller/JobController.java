@@ -1,7 +1,5 @@
 package com.tothemoon.controller;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.tothemoon.config.PatchBody;
 import com.tothemoon.access.*;
 import com.tothemoon.dto.common.PageDTO;
 import com.tothemoon.dto.job.*;
@@ -19,12 +17,10 @@ import java.util.List;
 @RequestMapping("/api/v1/garages/{garageId}/jobs")
 public class JobController {
   private final JobService service;
-  private final PatchBody patch;
   private final CurrentUser user;
 
-  public JobController(JobService service, PatchBody patch, CurrentUser user) {
+  public JobController(JobService service, CurrentUser user) {
     this.service = service;
-    this.patch = patch;
     this.user = user;
   }
 
@@ -49,8 +45,8 @@ public class JobController {
 
   @PatchMapping("/{id}")
   @RequireStaff
-  public JobDTO update(@PathVariable long garageId, @PathVariable long id, @RequestBody JsonNode body) {
-    return service.update(garageId, id, patch.read(body, JobDTO.class), patch.fields(body));
+  public JobDTO update(@PathVariable long garageId, @PathVariable long id, @Valid @RequestBody JobDTO jobDTO) {
+    return service.update(garageId, id, jobDTO);
   }
 
   @PostMapping("/{id}/reschedule")

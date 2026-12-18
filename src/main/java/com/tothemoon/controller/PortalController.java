@@ -52,13 +52,8 @@ public class PortalController {
     return quote(token, null);
   }
 
-  @PostMapping("/quotes/{token}/accept")
-  public ResponseEntity<PublicQuoteDTO> accept(@PathVariable String token) {
-    return quote(token, true);
-  }
-
-  @PostMapping("/quotes/{token}/decline")
-  public ResponseEntity<PublicQuoteDTO> decline(@PathVariable String token) {
-    return quote(token, false);
+  @PostMapping("/quotes/{token}/decision")
+  public ResponseEntity<PublicQuoteDTO> decide(@PathVariable String token, @RequestParam boolean accept) {
+    return quote(token, accept);
   }
 }

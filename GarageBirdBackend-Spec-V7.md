@@ -1,0 +1,601 @@
+# Garage Bird Backend V7 开发规范
+
+Java 17 · Spring Boot 3.4.1 · JPA · PostgreSQL · Flyway。V7 是业务契约版本，HTTP 前缀沿用 `/api/v1`。仅面向全新开发库。
+
+## 1. 变更与统计
+
+| 项目 | V6 重构前工作区 | V7 |
+|---|---:|---:|
+| HTTP 方法与路径组合 | 44 | 36 |
+| 顶层 DTO | 22 | 20 |
+| 嵌套 record | 7 | 9 |
+| DTO 合计 | 29 | 29 |
+| Java enum 类型 | 23 | 22 |
+| Controller | 9 | 8 |
+| 业务 Service | 4 | 4 |
+| 业务表 | 14 | 14 |
+
+按 controller 包的业务映射、dto 包的 record 和 enums 包的类型统计。V6 标题写作 32 个顶层 DTO 和 8 个子结构，与重构前源码不符。停业和车辆客户关联从独立 DTO 移入聚合，减少顶层类型，字段结构总数持平。删除 RequestAction，保留能表达重发链接等非状态操作的 QuoteAction。
+
+| 业务 | 接口变化 | 前端使用方式 |
+|---|---|---|
+| Garage | 6 → 3 | 设置页一次读写基本资料、营业时间和停业日期。可用性按日期查询 |
+| Customer | 4 → 4 | 分页匹配，详情编辑，归档与恢复随资料更新 |
+| Vehicle | 7 → 4 | 车辆详情含客户关系，保存时统一同步，取消三个关联接口 |
+| Garage Service | 4 → 3 | 目录列表已返回完整字段，直接编辑选中项，删除单项 GET |
+| Request | 4 → 4 | 录入、分页、详情、审核与关闭 |
+| Quotation | 5 → 5 | 报价版本、草稿、带证据的业务动作 |
+| Booking / Job | 7 → 7 | 预约属于工单，建单、改期、阶段和项目批处理有不同校验与审计要求 |
+| Dashboard | 1 → 1 | 保留一次读取，合并到 GarageController |
+| Portal | 6 → 5 | 接受和拒绝统一为一次决策操作 |
+| Invoice / User | 0 → 0 | 延续 V6 范围，工单保存最终价，员工身份由 CurrentUser 提供 |
+
+## 2. HTTP 契约
+
+员工路径以 `/api/v1/garages/{garageId}` 开始，设置需要管理员，其余需要员工。公开路径以 `/api/v1/public` 开始。下表给出完整路径。无请求体用 — 表示。分页从 0 开始，默认每页 20 条，允许 1 至 100。日期采用 ISO 本地日期，时间点采用 ISO Instant。400 表示参数错误，404 表示资源缺失或不属于该车行，409 表示业务或数据冲突。公开接口按来源地址每实例每分钟 60 次，超限 429。
+
+**开发环境限制**　AccessAspect 当前放行，CurrentUser 固定为 test 且具管理员权限。业务查询按车行隔离，跨表使用租户复合外键。上线前必须补齐真实身份和车行授权校验。
+
+| 方法 | 路径 | Query | Request DTO | Response DTO | 成功码 |
+|---|---|---|---|---|---|
+| GET | `/api/v1/garages/{garageId}/customers` | search, archived, page, size | `—` | `PageDTO<CustomerDTO>` | 200 |
+| GET | `/api/v1/garages/{garageId}/customers/{id}` | — | `—` | `CustomerDTO` | 200 |
+| POST | `/api/v1/garages/{garageId}/customers` | — | `CustomerDTO` | `CustomerDTO` | 201 |
+| PUT | `/api/v1/garages/{garageId}/customers/{id}` | — | `CustomerDTO` | `CustomerDTO` | 200 |
+| GET | `/api/v1/garages/{garageId}/dashboard` | — | `—` | `DashboardDTO` | 200 |
+| GET | `/api/v1/garages/{garageId}/settings` | — | `—` | `GarageSettingsDTO` | 200 |
+| PUT | `/api/v1/garages/{garageId}/settings` | — | `GarageSettingsDTO` | `GarageSettingsDTO` | 200 |
+| GET | `/api/v1/garages/{garageId}/availability` | from, to | `—` | `List<AvailabilityDTO>` | 200 |
+| GET | `/api/v1/garages/{garageId}/services` | search, category, active | `—` | `List<ServiceDTO>` | 200 |
+| POST | `/api/v1/garages/{garageId}/services` | — | `ServiceDTO` | `ServiceDTO` | 201 |
+| PUT | `/api/v1/garages/{garageId}/services/{id}` | — | `ServiceDTO` | `ServiceDTO` | 200 |
+| GET | `/api/v1/garages/{garageId}/jobs` | date, from, to, stage, customerId, vehicleId, search, page, size | `—` | `PageDTO<JobDTO>` | 200 |
+| GET | `/api/v1/garages/{garageId}/jobs/{id}` | — | `—` | `JobDTO` | 200 |
+| POST | `/api/v1/garages/{garageId}/jobs` | — | `CreateJobDTO` | `JobDTO` | 201/200 |
+| PATCH | `/api/v1/garages/{garageId}/jobs/{id}` | — | `JobDTO` | `JobDTO` | 200 |
+| POST | `/api/v1/garages/{garageId}/jobs/{id}/reschedule` | — | `JobScheduleDTO` | `JobDTO` | 200 |
+| POST | `/api/v1/garages/{garageId}/jobs/{id}/stage` | — | `JobStageDTO` | `JobDTO` | 200 |
+| PATCH | `/api/v1/garages/{garageId}/jobs/{id}/items` | — | `List<JobDTO.JobItemDTO>` | `JobDTO` | 200 |
+| GET | `/api/v1/public/garages/{publicGarage}` | — | `—` | `PublicGarageDTO` | 200 |
+| GET | `/api/v1/public/garages/{publicGarage}/availability` | from, to | `—` | `List<AvailabilityDTO>` | 200 |
+| POST | `/api/v1/public/garages/{publicGarage}/requests` | — | `RequestDTO` | `PublicRequestReceiptDTO` | 201 |
+| GET | `/api/v1/public/quotes/{token}` | — | `—` | `PublicQuoteDTO` | 200 |
+| POST | `/api/v1/public/quotes/{token}/decision` | accept | `—` | `PublicQuoteDTO` | 200 |
+| GET | `/api/v1/garages/{garageId}/quotes` | requestId, status, page, size | `—` | `PageDTO<QuoteDTO>` | 200 |
+| GET | `/api/v1/garages/{garageId}/quotes/{id}` | — | `—` | `QuoteDTO` | 200 |
+| POST | `/api/v1/garages/{garageId}/requests/{requestId}/quotes` | — | `QuoteDTO` | `QuoteDTO` | 201 |
+| PUT | `/api/v1/garages/{garageId}/quotes/{id}` | — | `QuoteDTO` | `QuoteDTO` | 200 |
+| POST | `/api/v1/garages/{garageId}/quotes/{id}/actions` | — | `QuoteActionDTO` | `QuoteDTO` | 200 |
+| GET | `/api/v1/garages/{garageId}/requests` | search, type, status, displayStatus, page, size | `—` | `PageDTO<RequestDTO>` | 200 |
+| GET | `/api/v1/garages/{garageId}/requests/{id}` | — | `—` | `RequestDTO` | 200 |
+| POST | `/api/v1/garages/{garageId}/requests` | source | `RequestDTO` | `RequestDTO` | 201 |
+| PATCH | `/api/v1/garages/{garageId}/requests/{id}` | — | `RequestUpdateDTO` | `RequestDTO` | 200 |
+| GET | `/api/v1/garages/{garageId}/vehicles` | search, customerId, page, size | `—` | `PageDTO<VehicleDTO>` | 200 |
+| GET | `/api/v1/garages/{garageId}/vehicles/{id}` | — | `—` | `VehicleDTO` | 200 |
+| POST | `/api/v1/garages/{garageId}/vehicles` | — | `VehicleDTO` | `VehicleDTO` | 201 |
+| PUT | `/api/v1/garages/{garageId}/vehicles/{id}` | — | `VehicleDTO` | `VehicleDTO` | 200 |
+
+员工请求来源 source 默认 APP，可指定 PHONE 或 WALK_IN。公开提交固定 WEBSITE。可用性必须给出 from 和 to，含两端最多 90 天。工单 date 与 from/to 互斥，stage 支持多值。公开报价决定必须传 accept=true 或 false。直接建单须带 Idempotency-Key 请求头，关联请求建单可省略。
+
+## 3. DTO 字段字典
+
+字段使用 Java 类型和 JSON 名称。RO 表示共享 DTO 中的服务端只读字段。仅作响应的 PageDTO、DashboardDTO、AvailabilityDTO、Public 系列和时间线整体只读。未提供值的字段可省略，列表视图可省略内部备注、明细、车辆关联和时间线。嵌套类型用外层名称限定，公开营业时间复用 GarageSettingsDTO.BusinessHours。
+
+| 类型 | 字段 |
+|---|---|
+| `ContactDTO` | `String name` · `String phone` · `String email` |
+| `PageDTO<T>` | `List<T> items` · `int page` · `int size` · `long totalElements` · `int totalPages` |
+| `VehicleIdentityDTO` | `String regNumber` · `String regCountry` · `String make` · `String model` · `String variant` · `String vin` · `Integer year` · `Integer engineSizeCc` · `FuelType fuelType` · `Transmission transmission` |
+| `CustomerDTO` | `Long id` RO · `String name` · `String phone` · `String email` · `String internalNote` · `ContactChannel preferredContact` · `Boolean archived` · `Instant archivedAt` RO |
+| `DashboardDTO` | `int pendingBookingCount` · `int pendingQuoteCount` · `int awaitingCustomerCount` · `int awaitingBookingCount` · `int todayBookingCount` · `int tomorrowBookingCount` · `int notCheckedInCount` · `int inProgressCount` · `int onHoldCount` · `int readyCount` |
+| `GarageSettingsDTO` | `Long id` RO · `String name` · `String phone` · `String email` · `String addressLine1` · `String addressLine2` · `String city` · `String county` · `String eircode` · `String timezone` · `String currency` · `BigDecimal latitude` · `BigDecimal longitude` · `Integer maxDailyCapacity` · `Integer leadTimeHours` · `Boolean active` · `List<BusinessHours> businessHours` · `List<Closure> closures` |
+| `GarageSettingsDTO.Closure` | `LocalDate startDate` · `LocalDate endDate` · `String reason` |
+| `GarageSettingsDTO.BusinessHours` | `Integer dayOfWeek` · `LocalTime openTime` · `LocalTime closeTime` |
+| `CreateJobDTO` | `JobCreateMode mode` · `Long requestId` · `Long acceptedQuoteId` · `Long customerId` · `Long vehicleId` · `CustomerDTO newCustomer` · `VehicleDTO newVehicle` · `LocalDate scheduledDate` · `BookingBucket scheduledBucket` · `List<JobItemDTO> items` · `Integer estimatedMinutes` · `Integer odometerValue` · `OdometerUnit odometerUnit` · `String customerNote` · `String internalNote` · `String overCapacityReason` · `Boolean allowOverCapacity` |
+| `JobDTO` | `Long id` RO · `Long requestId` RO · `Long quoteId` RO · `Long customerId` RO · `Long vehicleId` RO · `Long estimatedTotalCents` RO · `Long finalPriceCents` RO · `Long pricedItemsTotalCents` RO · `String jobNumber` RO · `String serviceSummary` RO · `String currency` RO · `String customerNote` · `String internalNote` · `String cancellationReason` RO · `ContactDTO customer` RO · `VehicleIdentityDTO vehicle` RO · `JobStage stage` RO · `LocalDate scheduledDate` RO · `BookingBucket scheduledBucket` RO · `Integer estimatedMinutes` · `Integer odometerValue` RO · `OdometerUnit odometerUnit` RO · `HoldReason holdReason` RO · `boolean priceIncomplete` RO · `List<JobItemDTO> items` RO · `List<JobStatusChangeDTO> timeline` RO |
+| `JobDTO.JobItemDTO` | `Long id` · `Long serviceId` · `Long unitPriceCents` · `Long lineTotalCents` RO · `String description` · `String note` · `JobItemType itemType` · `Integer quantityHundredths` · `Integer vatRateBp` · `ItemUnit unit` · `JobItemStatus status` · `JobItemOperation operation` |
+| `JobDTO.JobStatusChangeDTO` | `JobStage fromStage` · `JobStage toStage` · `Instant changedAt` · `String changedBy` · `String note` |
+| `JobScheduleDTO` | `LocalDate scheduledDate` · `BookingBucket scheduledBucket` · `Boolean allowOverCapacity` · `String overCapacityReason` |
+| `JobStageDTO` | `JobStage targetStage` · `HoldReason holdReason` · `String reason` · `String overCapacityReason` · `Integer odometerValue` · `OdometerUnit odometerUnit` · `Boolean allowOverCapacity` |
+| `AvailabilityDTO` | `LocalDate date` · `boolean available` · `int remainingCapacity` · `List<BookingBucket> availableBuckets` |
+| `PublicGarageDTO` | `String name` · `String phone` · `String addressLine1` · `String addressLine2` · `String city` · `String county` · `String eircode` · `String timezone` · `String currency` · `List<BusinessHours> businessHours` · `List<PublicServiceDTO> services` |
+| `PublicGarageDTO.PublicServiceDTO` | `Long id` · `Long defaultPriceCents` · `String name` · `String description` · `PricingType pricingType` · `ItemUnit unit` · `boolean bookableOnline` |
+| `PublicQuoteDTO` | `String quoteNumber` · `String vehicleDisplay` · `String currency` · `String customerNote` · `Integer version` · `QuoteStatus status` · `List<PublicQuoteItemDTO> items` · `Long subtotalCents` · `Long vatTotalCents` · `Long totalCents` · `Instant validUntil` |
+| `PublicQuoteDTO.PublicQuoteItemDTO` | `String description` · `Integer quantityHundredths` · `ItemUnit unit` · `Long unitPriceCents` · `Long lineTotalCents` |
+| `PublicRequestReceiptDTO` | `boolean accepted` · `Instant submittedAt` |
+| `QuoteActionDTO` | `QuoteAction action` · `ContactChannel contactChannel` · `String reason` · `String note` |
+| `QuoteDTO` | `Long id` RO · `Long requestId` RO · `Long subtotalCents` RO · `Long vatTotalCents` RO · `Long totalCents` RO · `String quoteNumber` RO · `String currency` RO · `String customerNote` · `String decisionActor` RO · `String decisionNote` RO · `String cancellationReason` RO · `String shareUrl` RO · `Integer version` RO · `QuoteStatus status` RO · `List<QuoteItemDTO> items` · `Instant validUntil` · `Instant publishedAt` RO · `Instant acceptedAt` RO · `Instant declinedAt` RO · `ContactChannel decisionChannel` RO |
+| `QuoteDTO.QuoteItemDTO` | `Long id` RO · `Long serviceId` · `Long unitPriceCents` · `Long lineTotalCents` RO · `String description` · `Integer quantityHundredths` · `Integer vatRateBp` · `ItemUnit unit` |
+| `RequestDTO` | `Long id` RO · `Long customerId` RO · `Long vehicleId` RO · `Long latestQuoteId` RO · `Long latestQuoteTotalCents` RO · `String requestNumber` RO · `String displayStatus` RO · `String customerNote` · `String internalNote` RO · `RequestType type` · `RequestStatus status` RO · `RequestSource source` RO · `ContactChannel contactChannel` · `ContactDTO customer` · `VehicleIdentityDTO vehicle` · `List<RequestItemDTO> items` · `LocalDate preferredDate` · `BookingBucket preferredBucket` · `QuoteStatus latestQuoteStatus` RO · `Instant createdAt` RO · `RequestClosedReason closedReason` RO |
+| `RequestDTO.RequestItemDTO` | `Long serviceId` · `String description` · `String note` · `Integer quantityHundredths` |
+| `RequestUpdateDTO` | `RequestStatus status` · `RequestClosedReason closedReason` · `String internalNote` |
+| `ServiceDTO` | `Long id` RO · `Long defaultPriceCents` · `String name` · `String description` · `ServiceCategory category` · `ServiceOrigin origin` RO · `PricingType pricingType` · `ItemUnit unit` · `Integer defaultVatRateBp` · `Integer estimatedMinutes` · `Integer sortOrder` · `Boolean active` · `Boolean visibleOnline` · `Boolean bookableOnline` |
+| `VehicleDTO` | `Long id` RO · `String regNumber` · `String regCountry` · `String vin` · `String make` · `String model` · `String variant` · `String color` · `String internalNote` · `Integer year` · `Integer engineSizeCc` · `Integer lastOdometerValue` RO · `FuelType fuelType` · `Transmission transmission` · `OdometerUnit lastOdometerUnit` RO · `LocalDate nctDueDate` · `LocalDate lastServiceDate` · `List<CustomerLink> customers` |
+| `VehicleDTO.CustomerLink` | `Long customerId` · `VehicleRelationship relationship` |
+
+
+## 4. 枚举
+
+持久化枚举使用字符串。JobCreateMode、JobItemOperation 和 QuoteAction 用于输入命令。
+
+| 类型 | 值 |
+|---|---|
+| BookingBucket | MORNING, AFTERNOON, ANYTIME |
+| ContactChannel | PHONE, EMAIL, WHATSAPP |
+| FuelType | PETROL, DIESEL, HYBRID, PHEV, ELECTRIC, LPG, OTHER |
+| HoldReason | WAITING_PARTS, WAITING_APPROVAL, OTHER |
+| ItemUnit | JOB, ITEM, SET, TYRE, HOUR, LITRE, OTHER |
+| JobCreateMode | BOOKING, WALK_IN |
+| JobItemOperation | ADD, UPDATE, CANCEL |
+| JobItemStatus | PENDING, IN_PROGRESS, COMPLETED, CANCELLED |
+| JobItemType | SERVICE, LABOUR, PART, OTHER |
+| JobStage | BOOKED, CHECKED_IN, IN_PROGRESS, ON_HOLD, READY, COLLECTED, CANCELLED, NO_SHOW |
+| OdometerUnit | KM, MI |
+| PricingType | FIXED, FROM, QUOTE_REQUIRED, FREE |
+| QuoteAction | PUBLISH, ACCEPT, DECLINE, CANCEL, REISSUE_LINK |
+| QuoteStatus | DRAFT, PUBLISHED, ACCEPTED, DECLINED, EXPIRED, SUPERSEDED, CANCELLED |
+| RequestClosedReason | DECLINED, EXPIRED, CANCELLED, DUPLICATE, SPAM, OTHER |
+| RequestSource | PHONE, WALK_IN, APP, WEBSITE |
+| RequestStatus | PENDING, IN_REVIEW, AWAITING_CUSTOMER, CONVERTED, CLOSED |
+| RequestType | QUOTE, BOOKING |
+| ServiceCategory | SERVICING, INSPECTION, BRAKES, TYRES, DIAGNOSTICS, ENGINE, ELECTRICAL, PARTS, OTHER |
+| ServiceOrigin | SYSTEM_PRESET, GARAGE_CUSTOM |
+| Transmission | MANUAL, AUTOMATIC, SEMI_AUTOMATIC, OTHER |
+| VehicleRelationship | OWNER, DRIVER, OTHER, UNKNOWN |
+## 5. 聚合与写入规则
+
+### 5.1 设置与预约窗口
+
+GET settings 返回按星期和开始时间排序的全部营业区间，以及按起止日期排序的全部停业记录。PUT 在同一个事务内锁定 garage，更新可写属性，替换传入的集合，再检查每个 BOOKED 工单。省略或传 null 保留原值，空数组清空该集合。集合内不接收数据库主键。示例仅替换营业时间和停业日期。
+
+```json
+{
+  "businessHours": [
+    {"dayOfWeek": 1, "openTime": "08:00", "closeTime": "12:00"},
+    {"dayOfWeek": 1, "openTime": "13:00", "closeTime": "17:00"}
+  ],
+  "closures": [{"startDate": "2026-12-25", "endDate": "2026-12-26", "reason": "Christmas"}]
+}
+```
+
+- 周一至周日为 1 至 7。同日可分段，起点早于终点，区间不能重叠。无区间的日期关闭。停业含首尾两天，优先于每周营业时间。
+- 坐标成对，时区必须可解析，币种为三位大写字母。已有报价或工单时不能切换币种。已有预约时不能切换时区。停用、停业、调整营业时间导致预约失去窗口或降低容量导致无法容纳预约，返回 409 并整体回滚，不取消或改期。既有预约不重新应用提前量。
+- 当地 12 点分隔上午和下午。新预约按当前时间加 leadTimeHours 检查时段起点，ANYTIME 可使用剩余窗口。按天共享容量，排除 CANCELLED 和 NO_SHOW，改期排除自身。管理员显式允许且填写原因才可超容量，仍需营业窗口。请求和报价不占容量。
+
+### 5.2 客户、车辆、服务
+
+- 客户姓名、电话、邮箱至少一项有效。电话可共享。新客户不能归档。更新时 archived 为 true 归档，false 恢复，省略保持状态。archivedAt 由服务端生成。归档客户不能用于新工单。
+- 车辆至少有标准化车牌、VIN 或品牌与车型组合之一。按车行检查国家与标准化车牌组合和 VIN 唯一性。车辆详情返回当前 customers。提交该列表时按 customerId 同步，不允许重复、越租户或新增已归档客户。移除的关系写 ended_at，省略或 null 保留，空数组结束全部。工单联系人不自动成为车主。
+- 服务目录的 FIXED 和 FROM 需要价格，FREE 按零处理。允许在线预约必须启用并对外显示。新建来源固定 GARAGE_CUSTOM。请求、报价和实际维修条目各自保存历史，不回写目录。
+
+## 6. 状态转换
+
+### 6.1 Request
+
+| 起点 | 操作 | 结果与前置条件 |
+|---|---|---|
+| 未创建 | 提交 | PENDING。需要电话或邮箱、车辆及条目或需求文字。BOOKING 另需期望日期和时段 |
+| PENDING | PATCH status=IN_REVIEW | IN_REVIEW，记录 reviewedAt |
+| PENDING、IN_REVIEW、AWAITING_CUSTOMER | 发布报价 | AWAITING_CUSTOMER，仅服务端设置 |
+| 同上 | 创建关联工单 | CONVERTED，回填客户与车辆 ID，仅服务端设置 |
+| 同上 | PATCH status=CLOSED | CLOSED，必须同时提交 closedReason，记录 closedAt |
+| 任意 | 仅提交 internalNote | 保持状态，空白清空备注 |
+| CLOSED、CONVERTED | 再次请求状态转换 | 禁止重开和重复转换 |
+
+客户端 PATCH 只接受 IN_REVIEW、CLOSED 两个目标。不能单独提交关闭原因。垃圾请求示例为 `{"status":"CLOSED","closedReason":"SPAM"}`。关闭事务内取消 DRAFT、PUBLISHED 并撤销链接。若存在 ACCEPTED，返回 409，员工须先显式取消报价并说明原因。
+
+**AWAITING_BOOKING** 只用于展示。请求处于 AWAITING_CUSTOMER、存在 ACCEPTED 版本且该请求没有任何工单时显示。新建草稿不覆盖已接受的承诺，latestQuote 字段仍描述最高版本。status 按持久状态查，displayStatus 按展示值查，二者取交集。拒绝、过期或取消报价不会自动关闭请求，仍可重报或人工关闭。
+
+### 6.2 Quotation
+
+- 在开放请求下按版本递增创建 DRAFT。仅草稿可修改，按完整条目重算价格。PUBLISH 仅允许最新草稿，要求非空明细、未来有效期和可信 HTTPS 门户地址。旧草稿、已发布或已接受的未转化版本变为 SUPERSEDED，先撤销旧链接，再发布。数据库限制同一请求最多一个 PUBLISHED 或 ACCEPTED。
+- 有效 PUBLISHED 可转 ACCEPTED 或 DECLINED。同一决定重试不重复记录，反向决定冲突。员工代录要提供 contactChannel 和 note，操作者由当前用户提供。门户决定记录 PORTAL。接受不创建工单。到期未决定的 PUBLISHED 查询时按 EXPIRED 展示和筛选，读取不写库。已接受的价格不会随链接到期失效。
+- 无工单时员工可提供 reason 将草稿、已发布或已接受版本 CANCEL。发布及 REISSUE_LINK 使用随机令牌，数据库仅存 SHA-256 摘要和截止时间，重发使旧链接失效。公开报价接口只返回公开字段，响应禁止缓存。
+
+### 6.3 Booking、Job 与维修项目
+
+- BOOKING 初始 BOOKED，要求日期、时段及容量校验。WALK_IN 初始 CHECKED_IN，不携带请求、报价或预约字段。客户和车辆各自选择已有 ID 或新建资料。请求转化复制已接受的报价项目，否则复制请求需求；已有接受版本必须指定对应 acceptedQuoteId。直接建单要求非空项目。建单同时取消其余草稿和未决发布版本，保存双快照及初始阶段日志。
+- 同一车行内按请求 ID 或幂等键防重，输入指纹相同重试返回已有工单，冲突返回 409。已取消的工单仍保留请求关联。仅 BOOKED 可以改期，改期不生成阶段日志。
+- 沿用工作区的看板规则，任意不同阶段可跳转或回退，按目标阶段校验。同阶段重试无新日志。常规路径为 BOOKED → CHECKED_IN → IN_PROGRESS ↔ ON_HOLD → READY → COLLECTED。每次实际变更与操作者日志同事务。
+- 进入 BOOKED 重查日期、时段和容量。CHECKED_IN 可录入成对的里程与单位，拒绝倒退或单位变化。ON_HOLD 需 holdReason 和原因。CANCELLED、NO_SHOW 需原因。READY 要求至少一条有效项目且全部完成并有单价和税率，结算最终价，完成保养时更新车辆保养日期。COLLECTED 禁止普通资料编辑。
+- 普通 PATCH 只修改预计分钟数和内外备注。项目批处理在 READY、COLLECTED、CANCELLED、NO_SHOW 禁用。ADD 不带 ID，默认 PENDING。UPDATE 指定本单项目，可设非取消状态，调价需备注。CANCEL 必须附备注，取消项目不可再改且不计费。operation 为输入专用。
+
+### 6.4 Dashboard
+
+PENDING 和 IN_REVIEW 按申请类型分别统计。待回复只计仍有效的发布报价，待预约按 6.1 的派生条件统计。今日和明日按车行时区统计占容量工单，未到店为截至今日仍 BOOKED。维修中、暂停、待取车按当前阶段计数。
+
+## 7. 计价
+
+含税单价以分为单位，数量以百分之一为单位，税率以基点为单位。逐行 HALF_UP 舍入。含税额为单价乘数量除以 100，净额为含税额乘 10000 除以（10000 加税率），税额为含税额减净额。报价总计按行求和。未定价保留 null，已知小计和完整总价分别返回。
+
+## 8. 快照与数据库
+
+请求保存提交时的联系方式和车辆描述。工单保存建单时的联系人和车辆快照。JSONB 使用 snake_case，含 schema_version 与 snapshot_at。历史不随档案修改，API 映射为限定字段的 DTO。
+
+[Flyway V1](src/main/resources/db/migration/V1__init_schema.sql) 与 [独立 PostgreSQL 脚本](GarageBirdBackend-V7.sql) 均含 14 张表和 70 条开发样例，空库初始化二选一。测试数据另见 [JSON fixture](src/test/resources/garage-v7-fixture.json)。以下为完整建表、约束、外键与索引定义。
+
+```sql
+
+DROP SCHEMA public CASCADE;
+CREATE SCHEMA public;
+GRANT ALL ON SCHEMA public TO garagebird;
+GRANT ALL ON SCHEMA public TO public;
+
+
+
+CREATE TABLE garage (
+  id bigint GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY,
+  name varchar(160) NOT NULL,
+  phone varchar(32),
+  email varchar(254),
+  address_line1 varchar(200),
+  address_line2 varchar(200),
+  city varchar(100),
+  county varchar(100),
+  eircode varchar(16),
+  latitude numeric(9,6),
+  longitude numeric(9,6),
+  timezone varchar(64) NOT NULL DEFAULT 'Europe/Dublin',
+  currency varchar(3) NOT NULL DEFAULT 'EUR',
+  max_daily_capacity integer NOT NULL DEFAULT 6,
+  lead_time_hours integer NOT NULL DEFAULT 2,
+  is_active boolean NOT NULL DEFAULT true,
+  created_at timestamptz NOT NULL,
+  updated_at timestamptz NOT NULL
+);
+
+ALTER TABLE garage ADD CONSTRAINT ck_garage_capacity CHECK (max_daily_capacity >= 0 AND lead_time_hours >= 0);
+ALTER TABLE garage ADD CONSTRAINT ck_garage_coords CHECK (
+  (latitude IS NULL AND longitude IS NULL)
+  OR (latitude BETWEEN -90 AND 90 AND longitude BETWEEN -180 AND 180));
+
+CREATE TABLE garage_business_hours (
+  id bigint GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY,
+  garage_id bigint NOT NULL,
+  day_of_week integer NOT NULL,
+  open_time time NOT NULL,
+  close_time time NOT NULL,
+  CONSTRAINT uq_garage_business_hours_tenant_id UNIQUE (garage_id, id),
+  CONSTRAINT fk_garage_business_hours_garage FOREIGN KEY (garage_id) REFERENCES garage (id)
+);
+
+ALTER TABLE garage_business_hours ADD CONSTRAINT uq_garage_business_hours UNIQUE (garage_id, day_of_week, open_time);
+ALTER TABLE garage_business_hours ADD CONSTRAINT ck_garage_business_hours CHECK (day_of_week BETWEEN 1 AND 7 AND open_time < close_time);
+
+CREATE TABLE garage_closure (
+  id bigint GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY,
+  garage_id bigint NOT NULL,
+  start_date date NOT NULL,
+  end_date date NOT NULL,
+  reason varchar(255),
+  created_at timestamptz NOT NULL,
+  CONSTRAINT uq_garage_closure_tenant_id UNIQUE (garage_id, id),
+  CONSTRAINT fk_garage_closure_garage FOREIGN KEY (garage_id) REFERENCES garage (id)
+);
+
+ALTER TABLE garage_closure ADD CONSTRAINT ck_garage_closure_dates CHECK (start_date <= end_date);
+CREATE INDEX ix_garage_closure_dates ON garage_closure (garage_id, start_date, end_date);
+
+CREATE TABLE garage_service (
+  id bigint GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY,
+  garage_id bigint NOT NULL,
+  name varchar(160) NOT NULL,
+  description text,
+  category varchar(40) NOT NULL DEFAULT 'OTHER',
+  origin varchar(40) NOT NULL DEFAULT 'GARAGE_CUSTOM',
+  pricing_type varchar(40) NOT NULL DEFAULT 'QUOTE_REQUIRED',
+  default_price_cents bigint,
+  default_vat_rate_bp integer,
+  unit varchar(40) NOT NULL DEFAULT 'JOB',
+  estimated_minutes integer,
+  is_active boolean NOT NULL DEFAULT true,
+  is_visible_online boolean NOT NULL DEFAULT false,
+  is_bookable_online boolean NOT NULL DEFAULT false,
+  sort_order integer NOT NULL DEFAULT 0,
+  created_at timestamptz NOT NULL,
+  updated_at timestamptz NOT NULL,
+  CONSTRAINT uq_garage_service_tenant_id UNIQUE (garage_id, id),
+  CONSTRAINT fk_garage_service_garage FOREIGN KEY (garage_id) REFERENCES garage (id),
+  CONSTRAINT ck_garage_service_default_price_cents_nonneg CHECK (default_price_cents >= 0),
+  CONSTRAINT ck_garage_service_default_vat_rate_bp_nonneg CHECK (default_vat_rate_bp >= 0),
+  CONSTRAINT ck_garage_service_estimated_minutes_nonneg CHECK (estimated_minutes >= 0)
+);
+
+ALTER TABLE garage_service ADD CONSTRAINT ck_garage_service_pricing CHECK (
+  (pricing_type NOT IN ('FIXED', 'FROM') OR default_price_cents IS NOT NULL)
+  AND (pricing_type <> 'FREE' OR COALESCE(default_price_cents, 0) = 0));
+ALTER TABLE garage_service ADD CONSTRAINT ck_garage_service_online CHECK (
+  NOT is_bookable_online OR (is_active AND is_visible_online));
+CREATE INDEX ix_garage_service_catalog ON garage_service (garage_id, is_active, sort_order);
+
+CREATE TABLE customer (
+  id bigint GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY,
+  garage_id bigint NOT NULL,
+  name varchar(160),
+  phone varchar(32),
+  email varchar(254),
+  preferred_contact varchar(40),
+  internal_note text,
+  archived_at timestamptz,
+  created_at timestamptz NOT NULL,
+  updated_at timestamptz NOT NULL,
+  CONSTRAINT uq_customer_tenant_id UNIQUE (garage_id, id),
+  CONSTRAINT fk_customer_garage FOREIGN KEY (garage_id) REFERENCES garage (id)
+);
+
+CREATE INDEX ix_customer_phone ON customer (garage_id, phone);
+CREATE INDEX ix_customer_name ON customer (garage_id, name);
+
+CREATE TABLE vehicle (
+  id bigint GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY,
+  garage_id bigint NOT NULL,
+  reg_number varchar(32),
+  reg_number_normalized varchar(32),
+  reg_country varchar(2) NOT NULL DEFAULT 'IE',
+  vin varchar(17),
+  make varchar(80),
+  model varchar(80),
+  variant varchar(80),
+  year integer,
+  fuel_type varchar(40),
+  engine_size_cc integer,
+  transmission varchar(40),
+  color varchar(50),
+  last_odometer_value integer,
+  last_odometer_unit varchar(40),
+  nct_due_date date,
+  last_service_date date,
+  internal_note text,
+  created_at timestamptz NOT NULL,
+  updated_at timestamptz NOT NULL,
+  CONSTRAINT uq_vehicle_tenant_id UNIQUE (garage_id, id),
+  CONSTRAINT fk_vehicle_garage FOREIGN KEY (garage_id) REFERENCES garage (id),
+  CONSTRAINT ck_vehicle_engine_size_cc_nonneg CHECK (engine_size_cc >= 0),
+  CONSTRAINT ck_vehicle_last_odometer_value_nonneg CHECK (last_odometer_value >= 0)
+);
+
+CREATE UNIQUE INDEX uq_vehicle_reg ON vehicle (garage_id, reg_country, reg_number_normalized) WHERE reg_number_normalized IS NOT NULL;
+CREATE UNIQUE INDEX uq_vehicle_vin ON vehicle (garage_id, vin) WHERE vin IS NOT NULL;
+CREATE INDEX ix_vehicle_reg ON vehicle (garage_id, reg_number_normalized);
+CREATE INDEX ix_vehicle_vin ON vehicle (garage_id, vin);
+CREATE INDEX ix_vehicle_nct ON vehicle (garage_id, nct_due_date);
+CREATE INDEX ix_vehicle_last_service ON vehicle (garage_id, last_service_date);
+ALTER TABLE vehicle ADD CONSTRAINT ck_vehicle_odometer CHECK (
+  (last_odometer_value IS NULL) = (last_odometer_unit IS NULL));
+
+CREATE TABLE customer_vehicle (
+  id bigint GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY,
+  garage_id bigint NOT NULL,
+  customer_id bigint NOT NULL,
+  vehicle_id bigint NOT NULL,
+  relationship varchar(40) NOT NULL DEFAULT 'UNKNOWN',
+  created_at timestamptz NOT NULL,
+  ended_at timestamptz,
+  CONSTRAINT uq_customer_vehicle_tenant_id UNIQUE (garage_id, id),
+  CONSTRAINT fk_customer_vehicle_garage FOREIGN KEY (garage_id) REFERENCES garage (id),
+  CONSTRAINT fk_customer_vehicle_customer FOREIGN KEY (garage_id, customer_id) REFERENCES customer (garage_id, id),
+  CONSTRAINT fk_customer_vehicle_vehicle FOREIGN KEY (garage_id, vehicle_id) REFERENCES vehicle (garage_id, id)
+);
+
+CREATE UNIQUE INDEX uq_customer_vehicle_active ON customer_vehicle (garage_id, customer_id, vehicle_id) WHERE ended_at IS NULL;
+CREATE INDEX ix_customer_vehicle_customer ON customer_vehicle (garage_id, customer_id, ended_at);
+CREATE INDEX ix_customer_vehicle_vehicle ON customer_vehicle (garage_id, vehicle_id, ended_at);
+
+CREATE TABLE request (
+  id bigint GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY,
+  garage_id bigint NOT NULL,
+  customer_id bigint,
+  vehicle_id bigint,
+  request_number varchar(48) NOT NULL,
+  type varchar(40) NOT NULL,
+  source varchar(40) NOT NULL,
+  status varchar(40) NOT NULL DEFAULT 'PENDING',
+  customer_snapshot_json jsonb NOT NULL,
+  vehicle_snapshot_json jsonb NOT NULL,
+  contact_channel varchar(40),
+  preferred_date date,
+  preferred_bucket varchar(40),
+  customer_note text,
+  internal_note text,
+  reviewed_at timestamptz,
+  closed_at timestamptz,
+  closed_reason varchar(40),
+  created_at timestamptz NOT NULL,
+  updated_at timestamptz NOT NULL,
+  CONSTRAINT ck_request_status CHECK (status IN ('PENDING','IN_REVIEW','AWAITING_CUSTOMER','CONVERTED','CLOSED')),
+  CONSTRAINT ck_request_closed_reason CHECK (closed_reason IN ('DECLINED','EXPIRED','CANCELLED','DUPLICATE','SPAM','OTHER')),
+  CONSTRAINT ck_request_close CHECK ((status = 'CLOSED') = (closed_at IS NOT NULL)
+    AND (status = 'CLOSED') = (closed_reason IS NOT NULL)),
+  CONSTRAINT ck_request_converted CHECK (status <> 'CONVERTED' OR (customer_id IS NOT NULL AND vehicle_id IS NOT NULL)),
+  CONSTRAINT uq_request_tenant_id UNIQUE (garage_id, id),
+  CONSTRAINT fk_request_garage FOREIGN KEY (garage_id) REFERENCES garage (id),
+  CONSTRAINT fk_request_customer FOREIGN KEY (garage_id, customer_id) REFERENCES customer (garage_id, id),
+  CONSTRAINT fk_request_vehicle FOREIGN KEY (garage_id, vehicle_id) REFERENCES vehicle (garage_id, id),
+  CONSTRAINT ck_request_customer_snapshot_json_object CHECK (jsonb_typeof(customer_snapshot_json) = 'object'),
+  CONSTRAINT ck_request_vehicle_snapshot_json_object CHECK (jsonb_typeof(vehicle_snapshot_json) = 'object')
+);
+
+ALTER TABLE request ADD CONSTRAINT uq_request_number UNIQUE (garage_id, request_number);
+CREATE INDEX ix_request_inbox ON request (garage_id, status, created_at);
+CREATE INDEX ix_request_customer ON request (garage_id, customer_id);
+CREATE INDEX ix_request_vehicle ON request (garage_id, vehicle_id);
+
+CREATE TABLE request_item (
+  id bigint GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY,
+  garage_id bigint NOT NULL,
+  request_id bigint NOT NULL,
+  service_id bigint,
+  description varchar(500) NOT NULL,
+  quantity_hundredths integer NOT NULL DEFAULT 100,
+  note text,
+  sort_order integer NOT NULL DEFAULT 0,
+  CONSTRAINT uq_request_item_tenant_id UNIQUE (garage_id, id),
+  CONSTRAINT fk_request_item_garage FOREIGN KEY (garage_id) REFERENCES garage (id),
+  CONSTRAINT fk_request_item_request FOREIGN KEY (garage_id, request_id) REFERENCES request (garage_id, id),
+  CONSTRAINT fk_request_item_service FOREIGN KEY (garage_id, service_id) REFERENCES garage_service (garage_id, id),
+  CONSTRAINT ck_request_item_qty CHECK (quantity_hundredths > 0)
+);
+
+CREATE INDEX ix_request_item_parent ON request_item (garage_id, request_id, sort_order);
+
+CREATE TABLE quote (
+  id bigint GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY,
+  garage_id bigint NOT NULL,
+  request_id bigint NOT NULL,
+  quote_number varchar(48) NOT NULL,
+  version integer NOT NULL DEFAULT 1,
+  status varchar(40) NOT NULL DEFAULT 'DRAFT',
+  currency varchar(3) NOT NULL,
+  subtotal_cents bigint NOT NULL DEFAULT 0,
+  vat_total_cents bigint NOT NULL DEFAULT 0,
+  total_cents bigint NOT NULL DEFAULT 0,
+  customer_note text,
+  valid_until timestamptz,
+  published_at timestamptz,
+  decision_actor varchar(128),
+  decision_channel varchar(40),
+  decision_note text,
+  cancellation_reason varchar(255),
+  accepted_at timestamptz,
+  declined_at timestamptz,
+  public_token_hash varchar(128),
+  public_token_expires_at timestamptz,
+  created_at timestamptz NOT NULL,
+  updated_at timestamptz NOT NULL,
+  CONSTRAINT uq_quote_tenant_id UNIQUE (garage_id, id),
+  CONSTRAINT fk_quote_garage FOREIGN KEY (garage_id) REFERENCES garage (id),
+  CONSTRAINT fk_quote_request FOREIGN KEY (garage_id, request_id) REFERENCES request (garage_id, id),
+  CONSTRAINT ck_quote_subtotal_cents_nonneg CHECK (subtotal_cents >= 0),
+  CONSTRAINT ck_quote_vat_total_cents_nonneg CHECK (vat_total_cents >= 0),
+  CONSTRAINT ck_quote_total_cents_nonneg CHECK (total_cents >= 0)
+);
+
+ALTER TABLE quote ADD CONSTRAINT uq_quote_number_version UNIQUE (garage_id, quote_number, version);
+ALTER TABLE quote ADD CONSTRAINT uq_quote_request_version UNIQUE (garage_id, request_id, version);
+ALTER TABLE quote ADD CONSTRAINT ck_quote_version CHECK (version >= 1);
+CREATE UNIQUE INDEX uq_quote_active ON quote (garage_id, request_id) WHERE status IN ('PUBLISHED', 'ACCEPTED');
+CREATE INDEX ix_quote_status ON quote (garage_id, status, valid_until);
+
+CREATE TABLE quote_item (
+  id bigint GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY,
+  garage_id bigint NOT NULL,
+  quote_id bigint NOT NULL,
+  service_id bigint,
+  description varchar(500) NOT NULL,
+  quantity_hundredths integer NOT NULL DEFAULT 100,
+  unit varchar(40) NOT NULL DEFAULT 'JOB',
+  unit_price_cents bigint NOT NULL,
+  vat_rate_bp integer NOT NULL,
+  sort_order integer NOT NULL DEFAULT 0,
+  CONSTRAINT uq_quote_item_tenant_id UNIQUE (garage_id, id),
+  CONSTRAINT fk_quote_item_garage FOREIGN KEY (garage_id) REFERENCES garage (id),
+  CONSTRAINT fk_quote_item_quote FOREIGN KEY (garage_id, quote_id) REFERENCES quote (garage_id, id),
+  CONSTRAINT fk_quote_item_service FOREIGN KEY (garage_id, service_id) REFERENCES garage_service (garage_id, id),
+  CONSTRAINT ck_quote_item_qty CHECK (quantity_hundredths > 0),
+  CONSTRAINT ck_quote_item_unit_price_cents_nonneg CHECK (unit_price_cents >= 0),
+  CONSTRAINT ck_quote_item_vat_rate_bp_nonneg CHECK (vat_rate_bp >= 0)
+);
+
+CREATE INDEX ix_quote_item_parent ON quote_item (garage_id, quote_id, sort_order);
+
+CREATE TABLE job (
+  id bigint GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY,
+  garage_id bigint NOT NULL,
+  customer_id bigint NOT NULL,
+  vehicle_id bigint NOT NULL,
+  request_id bigint,
+  quote_id bigint,
+  customer_snapshot_json jsonb NOT NULL,
+  vehicle_snapshot_json jsonb NOT NULL,
+  job_number varchar(48) NOT NULL,
+  idempotency_key varchar(128),
+  creation_fingerprint varchar(64),
+  source varchar(40) NOT NULL,
+  stage varchar(40) NOT NULL,
+  hold_reason varchar(40),
+  scheduled_date date,
+  scheduled_bucket varchar(40),
+  estimated_minutes integer,
+  odometer_value integer,
+  odometer_unit varchar(40),
+  currency varchar(3) NOT NULL,
+  final_price_cents bigint,
+  customer_note text,
+  internal_note text,
+  cancellation_reason varchar(255),
+  created_at timestamptz NOT NULL,
+  updated_at timestamptz NOT NULL,
+  CONSTRAINT uq_job_tenant_id UNIQUE (garage_id, id),
+  CONSTRAINT fk_job_garage FOREIGN KEY (garage_id) REFERENCES garage (id),
+  CONSTRAINT fk_job_customer FOREIGN KEY (garage_id, customer_id) REFERENCES customer (garage_id, id),
+  CONSTRAINT fk_job_vehicle FOREIGN KEY (garage_id, vehicle_id) REFERENCES vehicle (garage_id, id),
+  CONSTRAINT fk_job_request FOREIGN KEY (garage_id, request_id) REFERENCES request (garage_id, id),
+  CONSTRAINT fk_job_quote FOREIGN KEY (garage_id, quote_id) REFERENCES quote (garage_id, id),
+  CONSTRAINT ck_job_customer_snapshot_json_object CHECK (jsonb_typeof(customer_snapshot_json) = 'object'),
+  CONSTRAINT ck_job_vehicle_snapshot_json_object CHECK (jsonb_typeof(vehicle_snapshot_json) = 'object'),
+  CONSTRAINT ck_job_estimated_minutes_nonneg CHECK (estimated_minutes >= 0),
+  CONSTRAINT ck_job_odometer_value_nonneg CHECK (odometer_value >= 0),
+  CONSTRAINT ck_job_final_price_cents_nonneg CHECK (final_price_cents >= 0)
+);
+
+ALTER TABLE job ADD CONSTRAINT uq_job_number UNIQUE (garage_id, job_number);
+CREATE UNIQUE INDEX uq_job_request ON job (request_id) WHERE request_id IS NOT NULL;
+CREATE UNIQUE INDEX uq_job_quote ON job (quote_id) WHERE quote_id IS NOT NULL;
+ALTER TABLE job ADD CONSTRAINT ck_job_odometer CHECK ((odometer_value IS NULL) = (odometer_unit IS NULL));
+ALTER TABLE job ADD CONSTRAINT ck_job_hold CHECK (hold_reason IS NULL OR stage = 'ON_HOLD');
+ALTER TABLE job ADD CONSTRAINT ck_job_booked CHECK (stage <> 'BOOKED' OR (scheduled_date IS NOT NULL AND scheduled_bucket IS NOT NULL));
+CREATE INDEX ix_job_customer ON job (garage_id, customer_id, scheduled_date);
+CREATE INDEX ix_job_vehicle ON job (garage_id, vehicle_id, scheduled_date);
+CREATE INDEX ix_job_calendar ON job (garage_id, scheduled_date, stage);
+CREATE INDEX ix_job_workshop ON job (garage_id, stage, updated_at);
+
+CREATE TABLE job_item (
+  id bigint GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY,
+  garage_id bigint NOT NULL,
+  job_id bigint NOT NULL,
+  service_id bigint,
+  quote_item_id bigint,
+  description varchar(500) NOT NULL,
+  item_type varchar(40) NOT NULL DEFAULT 'SERVICE',
+  quantity_hundredths integer NOT NULL DEFAULT 100,
+  unit varchar(40) NOT NULL DEFAULT 'JOB',
+  unit_price_cents bigint,
+  vat_rate_bp integer,
+  status varchar(40) NOT NULL DEFAULT 'PENDING',
+  note text,
+  sort_order integer NOT NULL DEFAULT 0,
+  created_at timestamptz NOT NULL,
+  updated_at timestamptz NOT NULL,
+  CONSTRAINT uq_job_item_tenant_id UNIQUE (garage_id, id),
+  CONSTRAINT fk_job_item_garage FOREIGN KEY (garage_id) REFERENCES garage (id),
+  CONSTRAINT fk_job_item_job FOREIGN KEY (garage_id, job_id) REFERENCES job (garage_id, id),
+  CONSTRAINT fk_job_item_service FOREIGN KEY (garage_id, service_id) REFERENCES garage_service (garage_id, id),
+  CONSTRAINT fk_job_item_quote_item FOREIGN KEY (garage_id, quote_item_id) REFERENCES quote_item (garage_id, id),
+  CONSTRAINT ck_job_item_qty CHECK (quantity_hundredths > 0),
+  CONSTRAINT ck_job_item_unit_price_cents_nonneg CHECK (unit_price_cents >= 0),
+  CONSTRAINT ck_job_item_vat_rate_bp_nonneg CHECK (vat_rate_bp >= 0)
+);
+
+CREATE INDEX ix_job_item_parent ON job_item (garage_id, job_id, sort_order);
+
+CREATE TABLE job_status_change (
+  id bigint GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY,
+  garage_id bigint NOT NULL,
+  job_id bigint NOT NULL,
+  from_stage varchar(40),
+  to_stage varchar(40) NOT NULL,
+  changed_by varchar(128) NOT NULL,
+  note text,
+  changed_at timestamptz NOT NULL,
+  CONSTRAINT uq_job_status_change_tenant_id UNIQUE (garage_id, id),
+  CONSTRAINT fk_job_status_change_garage FOREIGN KEY (garage_id) REFERENCES garage (id),
+  CONSTRAINT fk_job_status_change_job FOREIGN KEY (garage_id, job_id) REFERENCES job (garage_id, id)
+);
+
+CREATE INDEX ix_job_status_change_timeline ON job_status_change (garage_id, job_id, changed_at, id);
+
+
+CREATE UNIQUE INDEX uq_job_idempotency ON job (garage_id, idempotency_key) WHERE idempotency_key IS NOT NULL;
+ALTER TABLE job ADD CONSTRAINT ck_job_idempotency_pair CHECK ((idempotency_key IS NULL) = (creation_fingerprint IS NULL));
+CREATE UNIQUE INDEX uq_quote_public_token ON quote (public_token_hash) WHERE public_token_hash IS NOT NULL;
+```

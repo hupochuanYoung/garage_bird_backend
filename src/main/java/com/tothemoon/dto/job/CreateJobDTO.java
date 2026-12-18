@@ -23,7 +23,7 @@ public record CreateJobDTO(
   @Valid VehicleDTO newVehicle,
   LocalDate scheduledDate,
   BookingBucket scheduledBucket,
-  @Valid List<JobItemDTO> items,
+  @Valid List<@NotNull JobItemDTO> items,
   @PositiveOrZero Integer estimatedMinutes,
   @PositiveOrZero Integer odometerValue,
   OdometerUnit odometerUnit,

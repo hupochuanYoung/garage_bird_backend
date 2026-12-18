@@ -5,7 +5,6 @@ import com.tothemoon.dto.request.RequestDTO.RequestItemDTO;
 import com.tothemoon.entity.QuoteEntity;
 import com.tothemoon.entity.RequestEntity;
 import com.tothemoon.entity.RequestItemEntity;
-import com.tothemoon.enums.QuoteStatus;
 import com.tothemoon.enums.RequestStatus;
 import com.tothemoon.util.TextUtils;
 import org.springframework.stereotype.Component;
@@ -38,8 +37,8 @@ public class RequestMapper {
     return i;
   }
 
-  public RequestDTO toDto(RequestEntity r, List<RequestItemEntity> items, QuoteEntity latest, boolean hasJob, boolean detail) {
-    String displayStatus = r.getStatus() == RequestStatus.AWAITING_CUSTOMER && latest != null && latest.getStatus() == QuoteStatus.ACCEPTED && !hasJob ? "AWAITING_BOOKING" : r.getStatus().name();
-    return new RequestDTO(r.getId(), r.getCustomerId(), r.getVehicleId(), latest == null ? null : latest.getId(), latest == null ? null : latest.getTotalCents(), r.getRequestNumber(), displayStatus, r.getCustomerNote(), detail ? r.getInternalNote() : null, r.getType(), r.getStatus(), r.getSource(), r.getContactChannel(), snapshots.toCustomerDto(r.getCustomerSnapshotJson()), snapshots.toVehicleDto(r.getVehicleSnapshotJson()), detail ? items.stream().map(this::toItemDto).toList() : null, r.getPreferredDate(), r.getPreferredBucket(), latest == null ? null : latest.getStatus(), r.getCreatedAt(), r.getClosedReason());
+  public RequestDTO toDto(RequestEntity r, List<RequestItemEntity> items, QuoteEntity latest, boolean acceptedWithoutJob, boolean detail) {
+    String displayStatus = r.getStatus() == RequestStatus.AWAITING_CUSTOMER && acceptedWithoutJob ? "AWAITING_BOOKING" : r.getStatus().name();
+    return new RequestDTO(r.getId(), r.getCustomerId(), r.getVehicleId(), latest == null ? null : latest.getId(), latest == null ? null : latest.getTotalCents(), r.getRequestNumber(), displayStatus, r.getCustomerNote(), detail ? r.getInternalNote() : null, r.getType(), r.getStatus(), r.getSource(), r.getContactChannel(), snapshots.toCustomerDto(r.getCustomerSnapshotJson()), snapshots.toVehicleDto(r.getVehicleSnapshotJson()), detail ? items.stream().map(this::toItemDto).toList() : null, r.getPreferredDate(), r.getPreferredBucket(), latest == null ? null : latest.effectiveStatus(), r.getCreatedAt(), r.getClosedReason());
   }
 }

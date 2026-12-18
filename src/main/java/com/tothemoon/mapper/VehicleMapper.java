@@ -8,11 +8,12 @@ import org.springframework.stereotype.Component;
 import java.time.Instant;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.List;
 
 @Component
 public class VehicleMapper {
-  public VehicleDTO toDto(VehicleEntity v, boolean detail) {
-    return new VehicleDTO(v.getId(), v.getRegNumber(), v.getRegCountry(), v.getVin(), v.getMake(), v.getModel(), v.getVariant(), v.getColor(), detail ? v.getInternalNote() : null, v.getYear(), v.getEngineSizeCc(), v.getLastOdometerValue(), v.getFuelType(), v.getTransmission(), v.getLastOdometerUnit(), v.getNctDueDate(), v.getLastServiceDate());
+  public VehicleDTO toDto(VehicleEntity v, List<VehicleDTO.CustomerLink> customers) {
+    return new VehicleDTO(v.getId(), v.getRegNumber(), v.getRegCountry(), v.getVin(), v.getMake(), v.getModel(), v.getVariant(), v.getColor(), customers != null ? v.getInternalNote() : null, v.getYear(), v.getEngineSizeCc(), v.getLastOdometerValue(), v.getFuelType(), v.getTransmission(), v.getLastOdometerUnit(), v.getNctDueDate(), v.getLastServiceDate(), customers);
   }
 
   public VehicleEntity fromCreate(Long garageId, VehicleDTO in) {
