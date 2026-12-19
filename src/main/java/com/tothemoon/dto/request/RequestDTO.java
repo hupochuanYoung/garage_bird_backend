@@ -34,6 +34,7 @@ public record RequestDTO(
   LocalDate preferredDate,
   BookingBucket preferredBucket,
   @JsonProperty(access = JsonProperty.Access.READ_ONLY) QuoteStatus latestQuoteStatus,
+  @JsonProperty(access = JsonProperty.Access.READ_ONLY) Instant latestQuoteValidUntil,
   @JsonProperty(access = JsonProperty.Access.READ_ONLY) Instant createdAt,
   @JsonProperty(access = JsonProperty.Access.READ_ONLY) RequestClosedReason closedReason
 ) {

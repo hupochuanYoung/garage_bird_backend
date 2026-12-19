@@ -35,9 +35,6 @@ public class QuoteEntity {
   @Column(name = "quote_number", nullable = false, length = 48)
   private String quoteNumber;
 
-  @Column(name = "version", nullable = false)
-  private Integer version = 1;
-
   @Enumerated(EnumType.STRING)
   @Column(name = "status", nullable = false, length = 40)
   private QuoteStatus status = QuoteStatus.DRAFT;
@@ -99,6 +96,20 @@ public class QuoteEntity {
   public QuoteStatus effectiveStatus() {
     return status == QuoteStatus.PUBLISHED && validUntil != null && !validUntil.isAfter(Instant.now())
       ? QuoteStatus.EXPIRED : status;
+  }
+
+  /** Editing invalidates both the old link and the decision about the previous price. */
+  public void resetDraft() {
+    status = QuoteStatus.DRAFT;
+    publicTokenHash = null;
+    publicTokenExpiresAt = null;
+    publishedAt = null;
+    acceptedAt = null;
+    declinedAt = null;
+    decisionActor = null;
+    decisionChannel = null;
+    decisionNote = null;
+    cancellationReason = null;
   }
 
   public void cancel(String reason) {

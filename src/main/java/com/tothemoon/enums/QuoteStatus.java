@@ -6,6 +6,5 @@ public enum QuoteStatus {
   ACCEPTED,
   DECLINED,
   EXPIRED,
-  SUPERSEDED,
   CANCELLED
 }

@@ -27,7 +27,6 @@ public record QuoteDTO(
   @JsonProperty(access = JsonProperty.Access.READ_ONLY) String decisionNote,
   @JsonProperty(access = JsonProperty.Access.READ_ONLY) String cancellationReason,
   @JsonProperty(access = JsonProperty.Access.READ_ONLY) String shareUrl,
-  @JsonProperty(access = JsonProperty.Access.READ_ONLY) Integer version,
   @JsonProperty(access = JsonProperty.Access.READ_ONLY) QuoteStatus status,
   @NotNull @Valid List<@NotNull QuoteItemDTO> items,
   Instant validUntil,

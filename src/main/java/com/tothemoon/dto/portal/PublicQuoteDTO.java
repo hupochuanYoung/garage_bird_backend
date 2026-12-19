@@ -14,7 +14,6 @@ public record PublicQuoteDTO(
   String vehicleDisplay,
   String currency,
   String customerNote,
-  Integer version,
   QuoteStatus status,
   @Valid List<PublicQuoteItemDTO> items,
   Long subtotalCents,

@@ -15,11 +15,9 @@ import java.util.Optional;
 
 public interface QuoteRepository extends TenantRepository<QuoteEntity> {
 
-  List<QuoteEntity> findByGarageIdAndRequestIdInOrderByVersionDesc(Long garageId, List<Long> requestIds);
+  List<QuoteEntity> findByGarageIdAndRequestIdIn(Long garageId, List<Long> requestIds);
 
-  List<QuoteEntity> findByGarageIdAndRequestIdOrderByVersionDesc(Long garageId, Long requestId);
-
-  Optional<QuoteEntity> findFirstByGarageIdAndRequestIdOrderByVersionDesc(Long garageId, Long requestId);
+  Optional<QuoteEntity> findByGarageIdAndRequestId(Long garageId, Long requestId);
 
   boolean existsByGarageIdAndRequestIdAndStatus(Long garageId, Long requestId, QuoteStatus status);
 

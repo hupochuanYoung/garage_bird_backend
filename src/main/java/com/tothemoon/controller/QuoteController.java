@@ -36,16 +36,19 @@ public class QuoteController {
   }
 
   @PostMapping("/requests/{requestId}/quotes")
-  @ResponseStatus(HttpStatus.CREATED)
   @RequireStaff
-  public QuoteDTO create(@PathVariable long garageId, @PathVariable long requestId, @Valid @RequestBody QuoteDTO in) {
-    return service.createQuote(garageId, requestId, in);
+  public ResponseEntity<QuoteDTO> create(@PathVariable long garageId, @PathVariable long requestId,
+      @RequestParam(defaultValue = "false") boolean publish, @Valid @RequestBody QuoteDTO in) {
+    return ResponseEntity.status(HttpStatus.CREATED).cacheControl(CacheControl.noStore())
+      .body(service.createQuote(garageId, requestId, in, publish));
   }
 
   @PutMapping("/quotes/{id}")
   @RequireStaff
-  public QuoteDTO update(@PathVariable long garageId, @PathVariable long id, @Valid @RequestBody QuoteDTO in) {
-    return service.updateQuote(garageId, id, in);
+  public ResponseEntity<QuoteDTO> update(@PathVariable long garageId, @PathVariable long id,
+      @RequestParam(defaultValue = "false") boolean publish, @Valid @RequestBody QuoteDTO in) {
+    return ResponseEntity.status(HttpStatus.OK).cacheControl(CacheControl.noStore())
+      .body(service.updateQuote(garageId, id, in, publish));
   }
 
   @PostMapping("/quotes/{id}/actions")

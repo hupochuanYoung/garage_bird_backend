@@ -23,8 +23,8 @@ Java 17 · Spring Boot 3.4.1 · JPA · PostgreSQL · Flyway。V7 是业务契约
 | Customer | 4 → 4 | 分页匹配，详情编辑，归档与恢复随资料更新 |
 | Vehicle | 7 → 4 | 车辆详情含客户关系，保存时统一同步，取消三个关联接口 |
 | Garage Service | 4 → 3 | 目录列表已返回完整字段，直接编辑选中项，删除单项 GET |
-| Request | 4 → 4 | 录入、分页、详情、审核与关闭 |
-| Quotation | 5 → 5 | 报价版本、草稿、带证据的业务动作 |
+| Request | 4 → 4 | 录入、分页、详情、备注与关闭 |
+| Quotation | 5 → 5 | 单份报价、编辑发布、带证据的业务动作 |
 | Booking / Job | 7 → 7 | 预约属于工单，建单、改期、阶段和项目批处理有不同校验与审计要求 |
 | Dashboard | 1 → 1 | 保留一次读取，合并到 GarageController |
 | Portal | 6 → 5 | 接受和拒绝统一为一次决策操作 |
@@ -32,50 +32,87 @@ Java 17 · Spring Boot 3.4.1 · JPA · PostgreSQL · Flyway。V7 是业务契约
 
 ## 2. HTTP 契约
 
-员工路径以 `/api/v1/garages/{garageId}` 开始，设置需要管理员，其余需要员工。公开路径以 `/api/v1/public` 开始。下表给出完整路径。无请求体用 — 表示。分页从 0 开始，默认每页 20 条，允许 1 至 100。日期采用 ISO 本地日期，时间点采用 ISO Instant。400 表示参数错误，404 表示资源缺失或不属于该车行，409 表示业务或数据冲突。公开接口按来源地址每实例每分钟 60 次，超限 429。
+员工路径以 `/api/v1/garages/{garageId}` 开始，设置需要管理员，其余需要员工。公开路径以 `/api/v1/public` 开始。各表按业务分组，列出完整路径、作用和使用场景。无请求体用 — 表示。分页从 0 开始，默认每页 20 条，允许 1 至 100。日期采用 ISO 本地日期，时间点采用 ISO Instant。400 表示参数错误，404 表示资源缺失或不属于该车行，409 表示业务或数据冲突。公开接口按来源地址每实例每分钟 60 次，超限 429。
 
 **开发环境限制**　AccessAspect 当前放行，CurrentUser 固定为 test 且具管理员权限。业务查询按车行隔离，跨表使用租户复合外键。上线前必须补齐真实身份和车行授权校验。
 
-| 方法 | 路径 | Query | Request DTO | Response DTO | 成功码 |
-|---|---|---|---|---|---|
-| GET | `/api/v1/garages/{garageId}/customers` | search, archived, page, size | `—` | `PageDTO<CustomerDTO>` | 200 |
-| GET | `/api/v1/garages/{garageId}/customers/{id}` | — | `—` | `CustomerDTO` | 200 |
-| POST | `/api/v1/garages/{garageId}/customers` | — | `CustomerDTO` | `CustomerDTO` | 201 |
-| PUT | `/api/v1/garages/{garageId}/customers/{id}` | — | `CustomerDTO` | `CustomerDTO` | 200 |
-| GET | `/api/v1/garages/{garageId}/dashboard` | — | `—` | `DashboardDTO` | 200 |
-| GET | `/api/v1/garages/{garageId}/settings` | — | `—` | `GarageSettingsDTO` | 200 |
-| PUT | `/api/v1/garages/{garageId}/settings` | — | `GarageSettingsDTO` | `GarageSettingsDTO` | 200 |
-| GET | `/api/v1/garages/{garageId}/availability` | from, to | `—` | `List<AvailabilityDTO>` | 200 |
-| GET | `/api/v1/garages/{garageId}/services` | search, category, active | `—` | `List<ServiceDTO>` | 200 |
-| POST | `/api/v1/garages/{garageId}/services` | — | `ServiceDTO` | `ServiceDTO` | 201 |
-| PUT | `/api/v1/garages/{garageId}/services/{id}` | — | `ServiceDTO` | `ServiceDTO` | 200 |
-| GET | `/api/v1/garages/{garageId}/jobs` | date, from, to, stage, customerId, vehicleId, search, page, size | `—` | `PageDTO<JobDTO>` | 200 |
-| GET | `/api/v1/garages/{garageId}/jobs/{id}` | — | `—` | `JobDTO` | 200 |
-| POST | `/api/v1/garages/{garageId}/jobs` | — | `CreateJobDTO` | `JobDTO` | 201/200 |
-| PATCH | `/api/v1/garages/{garageId}/jobs/{id}` | — | `JobDTO` | `JobDTO` | 200 |
-| POST | `/api/v1/garages/{garageId}/jobs/{id}/reschedule` | — | `JobScheduleDTO` | `JobDTO` | 200 |
-| POST | `/api/v1/garages/{garageId}/jobs/{id}/stage` | — | `JobStageDTO` | `JobDTO` | 200 |
-| PATCH | `/api/v1/garages/{garageId}/jobs/{id}/items` | — | `List<JobDTO.JobItemDTO>` | `JobDTO` | 200 |
-| GET | `/api/v1/public/garages/{publicGarage}` | — | `—` | `PublicGarageDTO` | 200 |
-| GET | `/api/v1/public/garages/{publicGarage}/availability` | from, to | `—` | `List<AvailabilityDTO>` | 200 |
-| POST | `/api/v1/public/garages/{publicGarage}/requests` | — | `RequestDTO` | `PublicRequestReceiptDTO` | 201 |
-| GET | `/api/v1/public/quotes/{token}` | — | `—` | `PublicQuoteDTO` | 200 |
-| POST | `/api/v1/public/quotes/{token}/decision` | accept | `—` | `PublicQuoteDTO` | 200 |
-| GET | `/api/v1/garages/{garageId}/quotes` | requestId, status, page, size | `—` | `PageDTO<QuoteDTO>` | 200 |
-| GET | `/api/v1/garages/{garageId}/quotes/{id}` | — | `—` | `QuoteDTO` | 200 |
-| POST | `/api/v1/garages/{garageId}/requests/{requestId}/quotes` | — | `QuoteDTO` | `QuoteDTO` | 201 |
-| PUT | `/api/v1/garages/{garageId}/quotes/{id}` | — | `QuoteDTO` | `QuoteDTO` | 200 |
-| POST | `/api/v1/garages/{garageId}/quotes/{id}/actions` | — | `QuoteActionDTO` | `QuoteDTO` | 200 |
-| GET | `/api/v1/garages/{garageId}/requests` | search, type, status, displayStatus, page, size | `—` | `PageDTO<RequestDTO>` | 200 |
-| GET | `/api/v1/garages/{garageId}/requests/{id}` | — | `—` | `RequestDTO` | 200 |
-| POST | `/api/v1/garages/{garageId}/requests` | source | `RequestDTO` | `RequestDTO` | 201 |
-| PATCH | `/api/v1/garages/{garageId}/requests/{id}` | — | `RequestUpdateDTO` | `RequestDTO` | 200 |
-| GET | `/api/v1/garages/{garageId}/vehicles` | search, customerId, page, size | `—` | `PageDTO<VehicleDTO>` | 200 |
-| GET | `/api/v1/garages/{garageId}/vehicles/{id}` | — | `—` | `VehicleDTO` | 200 |
-| POST | `/api/v1/garages/{garageId}/vehicles` | — | `VehicleDTO` | `VehicleDTO` | 201 |
-| PUT | `/api/v1/garages/{garageId}/vehicles/{id}` | — | `VehicleDTO` | `VehicleDTO` | 200 |
-
 员工请求来源 source 默认 APP，可指定 PHONE 或 WALK_IN。公开提交固定 WEBSITE。可用性必须给出 from 和 to，含两端最多 90 天。工单 date 与 from/to 互斥，stage 支持多值。公开报价决定必须传 accept=true 或 false。直接建单须带 Idempotency-Key 请求头，关联请求建单可省略。
+
+### 2.1 客户
+
+| 方法 | 路径 | 作用 | 使用场景 | Query | Request DTO | Response DTO | 成功码 |
+|---|---|---|---|---|---|---|---|
+| GET | `/api/v1/garages/{garageId}/customers` | 分页搜索客户，按归档状态筛选 | 前台接听电话时按号码查找客户，核对同号记录后选择已有档案。 | search, archived, page, size | `—` | `PageDTO<CustomerDTO>` | 200 |
+| GET | `/api/v1/garages/{garageId}/customers/{id}` | 读取单个客户的完整资料 | 打开客户编辑页，加载联系方式、偏好和内部备注。 | — | `—` | `CustomerDTO` | 200 |
+| POST | `/api/v1/garages/{garageId}/customers` | 创建客户档案 | 首次接待客户，确认没有匹配档案后先建档，供后续建单选用。 | — | `CustomerDTO` | `CustomerDTO` | 201 |
+| PUT | `/api/v1/garages/{garageId}/customers/{id}` | 更新客户资料及归档状态 | 客户更换联系方式时保存修改，或传 `archived=true` 归档、`false` 恢复。 | — | `CustomerDTO` | `CustomerDTO` | 200 |
+
+### 2.2 车行设置、可用性与看板
+
+| 方法 | 路径 | 作用 | 使用场景 | Query | Request DTO | Response DTO | 成功码 |
+|---|---|---|---|---|---|---|---|
+| GET | `/api/v1/garages/{garageId}/dashboard` | 汇总请求、预约和维修阶段的数量 | 首页加载或刷新时，一次获取待报价、待预约、未到店和待取车等计数。 | — | `—` | `DashboardDTO` | 200 |
+| GET | `/api/v1/garages/{garageId}/settings` | 读取车行资料、营业时段和停业日期 | 管理员打开设置页时，加载每周分段营业时间和节假日安排。 | — | `—` | `GarageSettingsDTO` | 200 |
+| PUT | `/api/v1/garages/{garageId}/settings` | 保存设置并校验现有预约 | 管理员调整容量或增加假期。提交停业列表时需包含要保留的记录，若影响已有预约则整次更新回滚。 | — | `GarageSettingsDTO` | `GarageSettingsDTO` | 200 |
+| GET | `/api/v1/garages/{garageId}/availability` | 查询指定日期范围内的剩余容量和可选时段 | 员工代客预约或改期前，在日历中查看哪些日期和时段可选。 | from, to | `—` | `List<AvailabilityDTO>` | 200 |
+
+### 2.3 服务目录
+
+| 方法 | 路径 | 作用 | 使用场景 | Query | Request DTO | Response DTO | 成功码 |
+|---|---|---|---|---|---|---|---|
+| GET | `/api/v1/garages/{garageId}/services` | 按关键词、类别和启用状态查询完整服务目录 | 在价目表中筛选服务，直接用选中行的数据打开编辑页。 | search, category, active | `—` | `List<ServiceDTO>` | 200 |
+| POST | `/api/v1/garages/{garageId}/services` | 新增车行自定义服务 | 车行推出新的保养套餐时，设置定价方式、税率和线上预约选项。 | — | `ServiceDTO` | `ServiceDTO` | 201 |
+| PUT | `/api/v1/garages/{garageId}/services/{id}` | 更新服务的价格、展示和预约设置 | 调整工时费或暂停线上预约，保留历史报价和工单中的原有明细。 | — | `ServiceDTO` | `ServiceDTO` | 200 |
+
+### 2.4 预约与工单
+
+| 方法 | 路径 | 作用 | 使用场景 | Query | Request DTO | Response DTO | 成功码 |
+|---|---|---|---|---|---|---|---|
+| GET | `/api/v1/garages/{garageId}/jobs` | 分页查询工单，支持日期、阶段、客户和车辆筛选 | 排程看板按日期和多个阶段加载工单，车辆档案按 `vehicleId` 查询维修历史。 | date, from, to, stage, customerId, vehicleId, search, page, size | `—` | `PageDTO<JobDTO>` | 200 |
+| GET | `/api/v1/garages/{garageId}/jobs/{id}` | 读取工单快照、维修项目、金额和阶段记录 | 打开工单详情，核对维修进度、未定价项目和状态变更时间。 | — | `—` | `JobDTO` | 200 |
+| POST | `/api/v1/garages/{garageId}/jobs` | 创建预约工单或到店工单 | 电话预约用 `BOOKING`，现场直接接车用 `WALK_IN`。从请求转单时带上请求 ID，已有接受报价时还需指定该报价 ID。 | — | `CreateJobDTO` | `JobDTO` | 201/200 |
+| PATCH | `/api/v1/garages/{garageId}/jobs/{id}` | 修改预计工时、客户备注或内部备注 | 技师检查后修正预计耗时，或补录交接说明。 | — | `JobDTO` | `JobDTO` | 200 |
+| POST | `/api/v1/garages/{garageId}/jobs/{id}/reschedule` | 修改已预约工单的日期和时段 | 客户要求改期时，为 `BOOKED` 工单选择新时段，由服务端重新校验容量。 | — | `JobScheduleDTO` | `JobDTO` | 200 |
+| POST | `/api/v1/garages/{garageId}/jobs/{id}/stage` | 变更工单阶段并记录操作 | 接车时登记里程，等配件时提交暂停原因，完工后转为待取车。 | — | `JobStageDTO` | `JobDTO` | 200 |
+| PATCH | `/api/v1/garages/{garageId}/jobs/{id}/items` | 批量新增、修改或取消维修项目 | 拆检后追加零件、调整价格或标记项目完成。调价和取消时附上备注。 | — | `List<JobDTO.JobItemDTO>` | `JobDTO` | 200 |
+
+### 2.5 公开门户
+
+| 方法 | 路径 | 作用 | 使用场景 | Query | Request DTO | Response DTO | 成功码 |
+|---|---|---|---|---|---|---|---|
+| GET | `/api/v1/public/garages/{publicGarage}` | 读取车行公开资料、营业时间和对外服务 | 客户打开车行主页，查看地址、服务价格及哪些项目可在线预约。 | — | `—` | `PublicGarageDTO` | 200 |
+| GET | `/api/v1/public/garages/{publicGarage}/availability` | 查询客户可选的日期和时段 | 客户填写预约表单时，按日历显示范围加载可选时段。 | from, to | `—` | `List<AvailabilityDTO>` | 200 |
+| POST | `/api/v1/public/garages/{publicGarage}/requests` | 提交在线询价或预约请求并返回回执 | 客户提交车辆信息和需求后，页面提示已收到申请，等待车行确认预约。 | — | `RequestDTO` | `PublicRequestReceiptDTO` | 201 |
+| GET | `/api/v1/public/quotes/{token}` | 通过分享令牌读取公开报价 | 客户打开报价链接，核对项目、含税总价和有效期。 | — | `—` | `PublicQuoteDTO` | 200 |
+| POST | `/api/v1/public/quotes/{token}/decision` | 记录客户对报价的决定 | 客户点击接受时传 `accept=true`，拒绝时传 `accept=false`。接受后仍需车行建单。 | accept | `—` | `PublicQuoteDTO` | 200 |
+
+### 2.6 报价
+
+| 方法 | 路径 | 作用 | 使用场景 | Query | Request DTO | Response DTO | 成功码 |
+|---|---|---|---|---|---|---|---|
+| GET | `/api/v1/garages/{garageId}/quotes` | 按请求或报价状态分页查询报价 | 报价列表筛选已发布报价，或按 `requestId` 查询该请求的唯一报价。 | requestId, status, page, size | `—` | `PageDTO<QuoteDTO>` | 200 |
+| GET | `/api/v1/garages/{garageId}/quotes/{id}` | 读取报价明细和决策记录 | 员工打开报价，核对逐项价格、税额及客户答复。 | — | `—` | `QuoteDTO` | 200 |
+| POST | `/api/v1/garages/{garageId}/requests/{requestId}/quotes` | 创建请求的唯一报价 | 首次报价时保存草稿或直接发布。重复创建返回 409。 | publish=false | `QuoteDTO` | `QuoteDTO` | 201 |
+| PUT | `/api/v1/garages/{garageId}/quotes/{id}` | 修改原报价并重算金额 | 调整服务、数量、单价、备注或有效期，提交完整明细。可同时重新发布。 | publish=false | `QuoteDTO` | `QuoteDTO` | 200 |
+| POST | `/api/v1/garages/{garageId}/quotes/{id}/actions` | 发布报价、代录接受或拒绝、取消报价或重发链接 | 客户电话答复时记录联系渠道和备注。原链接需要更换时执行 `REISSUE_LINK`。 | — | `QuoteActionDTO` | `QuoteDTO` | 200 |
+
+### 2.7 请求
+
+| 方法 | 路径 | 作用 | 使用场景 | Query | Request DTO | Response DTO | 成功码 |
+|---|---|---|---|---|---|---|---|
+| GET | `/api/v1/garages/{garageId}/requests` | 按类型、持久状态和展示状态分页查询请求 | 收件箱用 `displayStatus=AWAITING_BOOKING` 找出已接受报价但尚未建单的请求。 | search, type, status, displayStatus, page, size | `—` | `PageDTO<RequestDTO>` | 200 |
+| GET | `/api/v1/garages/{garageId}/requests/{id}` | 读取请求的联系信息、车辆快照、需求明细和内部备注 | 员工打开请求详情，在起草报价或安排预约前核对客户原始需求。 | — | `—` | `RequestDTO` | 200 |
+| POST | `/api/v1/garages/{garageId}/requests` | 由员工代录询价或预约请求 | 客户来电或到店咨询时，用 `source=PHONE` 或 `WALK_IN` 记录来源，留待后续处理。 | source | `RequestDTO` | `RequestDTO` | 201 |
+| PATCH | `/api/v1/garages/{garageId}/requests/{id}` | 关闭请求或单独更新内部备注 | 标记垃圾请求时同时提交 `status=CLOSED` 和 `closedReason=SPAM`。 | — | `RequestUpdateDTO` | `RequestDTO` | 200 |
+
+### 2.8 车辆
+
+| 方法 | 路径 | 作用 | 使用场景 | Query | Request DTO | Response DTO | 成功码 |
+|---|---|---|---|---|---|---|---|
+| GET | `/api/v1/garages/{garageId}/vehicles` | 分页搜索车辆，可按关联客户筛选 | 接车时按车牌查找已有车辆，或按 `customerId` 列出客户关联的车辆。 | search, customerId, page, size | `—` | `PageDTO<VehicleDTO>` | 200 |
+| GET | `/api/v1/garages/{garageId}/vehicles/{id}` | 读取车辆档案和当前客户关系 | 打开车辆详情，核对车主、驾驶人及最近一次登记的里程。 | — | `—` | `VehicleDTO` | 200 |
+| POST | `/api/v1/garages/{garageId}/vehicles` | 创建车辆档案，可同时建立客户关系 | 首次登记车辆时录入车牌或 VIN，并关联已确认的车主。 | — | `VehicleDTO` | `VehicleDTO` | 201 |
+| PUT | `/api/v1/garages/{garageId}/vehicles/{id}` | 更新车辆资料并按需同步客户关系 | 车辆过户时提交完整的新关系列表。省略 `customers` 保留原关系，传空数组结束全部关系。 | — | `VehicleDTO` | `VehicleDTO` | 200 |
 
 ## 3. DTO 字段字典
 
@@ -100,13 +137,13 @@ Java 17 · Spring Boot 3.4.1 · JPA · PostgreSQL · Flyway。V7 是业务契约
 | `AvailabilityDTO` | `LocalDate date` · `boolean available` · `int remainingCapacity` · `List<BookingBucket> availableBuckets` |
 | `PublicGarageDTO` | `String name` · `String phone` · `String addressLine1` · `String addressLine2` · `String city` · `String county` · `String eircode` · `String timezone` · `String currency` · `List<BusinessHours> businessHours` · `List<PublicServiceDTO> services` |
 | `PublicGarageDTO.PublicServiceDTO` | `Long id` · `Long defaultPriceCents` · `String name` · `String description` · `PricingType pricingType` · `ItemUnit unit` · `boolean bookableOnline` |
-| `PublicQuoteDTO` | `String quoteNumber` · `String vehicleDisplay` · `String currency` · `String customerNote` · `Integer version` · `QuoteStatus status` · `List<PublicQuoteItemDTO> items` · `Long subtotalCents` · `Long vatTotalCents` · `Long totalCents` · `Instant validUntil` |
+| `PublicQuoteDTO` | `String quoteNumber` · `String vehicleDisplay` · `String currency` · `String customerNote` · `QuoteStatus status` · `List<PublicQuoteItemDTO> items` · `Long subtotalCents` · `Long vatTotalCents` · `Long totalCents` · `Instant validUntil` |
 | `PublicQuoteDTO.PublicQuoteItemDTO` | `String description` · `Integer quantityHundredths` · `ItemUnit unit` · `Long unitPriceCents` · `Long lineTotalCents` |
 | `PublicRequestReceiptDTO` | `boolean accepted` · `Instant submittedAt` |
 | `QuoteActionDTO` | `QuoteAction action` · `ContactChannel contactChannel` · `String reason` · `String note` |
-| `QuoteDTO` | `Long id` RO · `Long requestId` RO · `Long subtotalCents` RO · `Long vatTotalCents` RO · `Long totalCents` RO · `String quoteNumber` RO · `String currency` RO · `String customerNote` · `String decisionActor` RO · `String decisionNote` RO · `String cancellationReason` RO · `String shareUrl` RO · `Integer version` RO · `QuoteStatus status` RO · `List<QuoteItemDTO> items` · `Instant validUntil` · `Instant publishedAt` RO · `Instant acceptedAt` RO · `Instant declinedAt` RO · `ContactChannel decisionChannel` RO |
+| `QuoteDTO` | `Long id` RO · `Long requestId` RO · `Long subtotalCents` RO · `Long vatTotalCents` RO · `Long totalCents` RO · `String quoteNumber` RO · `String currency` RO · `String customerNote` · `String decisionActor` RO · `String decisionNote` RO · `String cancellationReason` RO · `String shareUrl` RO · `QuoteStatus status` RO · `List<QuoteItemDTO> items` · `Instant validUntil` · `Instant publishedAt` RO · `Instant acceptedAt` RO · `Instant declinedAt` RO · `ContactChannel decisionChannel` RO |
 | `QuoteDTO.QuoteItemDTO` | `Long id` RO · `Long serviceId` · `Long unitPriceCents` · `Long lineTotalCents` RO · `String description` · `Integer quantityHundredths` · `Integer vatRateBp` · `ItemUnit unit` |
-| `RequestDTO` | `Long id` RO · `Long customerId` RO · `Long vehicleId` RO · `Long latestQuoteId` RO · `Long latestQuoteTotalCents` RO · `String requestNumber` RO · `String displayStatus` RO · `String customerNote` · `String internalNote` RO · `RequestType type` · `RequestStatus status` RO · `RequestSource source` RO · `ContactChannel contactChannel` · `ContactDTO customer` · `VehicleIdentityDTO vehicle` · `List<RequestItemDTO> items` · `LocalDate preferredDate` · `BookingBucket preferredBucket` · `QuoteStatus latestQuoteStatus` RO · `Instant createdAt` RO · `RequestClosedReason closedReason` RO |
+| `RequestDTO` | `Long id` RO · `Long customerId` RO · `Long vehicleId` RO · `Long latestQuoteId` RO · `Long latestQuoteTotalCents` RO · `String requestNumber` RO · `String displayStatus` RO · `String customerNote` · `String internalNote` RO · `RequestType type` · `RequestStatus status` RO · `RequestSource source` RO · `ContactChannel contactChannel` · `ContactDTO customer` · `VehicleIdentityDTO vehicle` · `List<RequestItemDTO> items` · `LocalDate preferredDate` · `BookingBucket preferredBucket` · `QuoteStatus latestQuoteStatus` RO · `Instant latestQuoteValidUntil` RO · `Instant createdAt` RO · `RequestClosedReason closedReason` RO |
 | `RequestDTO.RequestItemDTO` | `Long serviceId` · `String description` · `String note` · `Integer quantityHundredths` |
 | `RequestUpdateDTO` | `RequestStatus status` · `RequestClosedReason closedReason` · `String internalNote` |
 | `ServiceDTO` | `Long id` RO · `Long defaultPriceCents` · `String name` · `String description` · `ServiceCategory category` · `ServiceOrigin origin` RO · `PricingType pricingType` · `ItemUnit unit` · `Integer defaultVatRateBp` · `Integer estimatedMinutes` · `Integer sortOrder` · `Boolean active` · `Boolean visibleOnline` · `Boolean bookableOnline` |
@@ -133,10 +170,10 @@ Java 17 · Spring Boot 3.4.1 · JPA · PostgreSQL · Flyway。V7 是业务契约
 | OdometerUnit | KM, MI |
 | PricingType | FIXED, FROM, QUOTE_REQUIRED, FREE |
 | QuoteAction | PUBLISH, ACCEPT, DECLINE, CANCEL, REISSUE_LINK |
-| QuoteStatus | DRAFT, PUBLISHED, ACCEPTED, DECLINED, EXPIRED, SUPERSEDED, CANCELLED |
+| QuoteStatus | DRAFT, PUBLISHED, ACCEPTED, DECLINED, EXPIRED, CANCELLED |
 | RequestClosedReason | DECLINED, EXPIRED, CANCELLED, DUPLICATE, SPAM, OTHER |
 | RequestSource | PHONE, WALK_IN, APP, WEBSITE |
-| RequestStatus | PENDING, IN_REVIEW, AWAITING_CUSTOMER, CONVERTED, CLOSED |
+| RequestStatus | PENDING, AWAITING_CUSTOMER, CONVERTED, CLOSED |
 | RequestType | QUOTE, BOOKING |
 | ServiceCategory | SERVICING, INSPECTION, BRAKES, TYRES, DIAGNOSTICS, ENGINE, ELECTRICAL, PARTS, OTHER |
 | ServiceOrigin | SYSTEM_PRESET, GARAGE_CUSTOM |
@@ -172,37 +209,104 @@ GET settings 返回按星期和开始时间排序的全部营业区间，以及�
 
 ### 6.1 Request
 
+请求只有四个持久状态。实线表示业务操作，虚线表示页面展示值。
+
+```mermaid
+flowchart TD
+    Start([提交询价或预约]) --> P["PENDING · 待处理"]
+    P -->|发布报价| A["AWAITING_CUSTOMER · 等待客户"]
+    A -->|修改并重新发布| A
+    A -->|修改并保存草稿| P
+    P -->|直接转工单| J["CONVERTED · 已转工单"]
+    A -->|创建关联工单| J
+    P -->|填写原因并关闭| C["CLOSED · 已关闭"]
+    A -->|无已接受报价时关闭| C
+    A -.->|存在已接受报价且无工单| B["displayStatus = AWAITING_BOOKING · 待预约"]
+```
+
+客户接受报价后，页面显示“待预约”，请求的 `status` 仍为 `AWAITING_CUSTOMER`。员工用 `acceptedQuoteId` 建单成功后，请求才转为 `CONVERTED`。
+
 | 起点 | 操作 | 结果与前置条件 |
 |---|---|---|
 | 未创建 | 提交 | PENDING。需要电话或邮箱、车辆及条目或需求文字。BOOKING 另需期望日期和时段 |
-| PENDING | PATCH status=IN_REVIEW | IN_REVIEW，记录 reviewedAt |
-| PENDING、IN_REVIEW、AWAITING_CUSTOMER | 发布报价 | AWAITING_CUSTOMER，仅服务端设置 |
+| PENDING、AWAITING_CUSTOMER | 发布报价 | AWAITING_CUSTOMER，仅服务端设置 |
+| 同上 | 保存报价草稿 | PENDING，撤销原链接 |
 | 同上 | 创建关联工单 | CONVERTED，回填客户与车辆 ID，仅服务端设置 |
 | 同上 | PATCH status=CLOSED | CLOSED，必须同时提交 closedReason，记录 closedAt |
 | 任意 | 仅提交 internalNote | 保持状态，空白清空备注 |
 | CLOSED、CONVERTED | 再次请求状态转换 | 禁止重开和重复转换 |
 
-客户端 PATCH 只接受 IN_REVIEW、CLOSED 两个目标。不能单独提交关闭原因。垃圾请求示例为 `{"status":"CLOSED","closedReason":"SPAM"}`。关闭事务内取消 DRAFT、PUBLISHED 并撤销链接。若存在 ACCEPTED，返回 409，员工须先显式取消报价并说明原因。
+客户端 PATCH 仅允许将状态改为 CLOSED，单独更新内部备注时省略 status。不能单独提交关闭原因。垃圾请求示例为 `{"status":"CLOSED","closedReason":"SPAM"}`。关闭事务内取消 DRAFT、PUBLISHED 并撤销链接。若存在 ACCEPTED，返回 409，员工须先显式取消报价并说明原因。
 
-**AWAITING_BOOKING** 只用于展示。请求处于 AWAITING_CUSTOMER、存在 ACCEPTED 版本且该请求没有任何工单时显示。新建草稿不覆盖已接受的承诺，latestQuote 字段仍描述最高版本。status 按持久状态查，displayStatus 按展示值查，二者取交集。拒绝、过期或取消报价不会自动关闭请求，仍可重报或人工关闭。
+**AWAITING_BOOKING** 只用于展示。请求处于 AWAITING_CUSTOMER、报价为 ACCEPTED且该请求没有任何工单时显示。latestQuote 系列字段描述该请求的唯一报价。status 按持久状态查，displayStatus 按展示值查，二者取交集。拒绝、过期或取消报价不会自动关闭请求，仍可重报或人工关闭。
 
 ### 6.2 Quotation
 
-- 在开放请求下按版本递增创建 DRAFT。仅草稿可修改，按完整条目重算价格。PUBLISH 仅允许最新草稿，要求非空明细、未来有效期和可信 HTTPS 门户地址。旧草稿、已发布或已接受的未转化版本变为 SUPERSEDED，先撤销旧链接，再发布。数据库限制同一请求最多一个 PUBLISHED 或 ACCEPTED。
+每个请求最多一份报价。首次 POST，之后 PUT 原 ID，报价编号保持不变，不保留历史明细。客户只需接受或拒绝。
+
+```mermaid
+flowchart LR
+    D["DRAFT · 草稿"] -->|发布| P["PUBLISHED · 已发布"]
+    P -->|接受| A["ACCEPTED · 已接受"]
+    P -->|拒绝| R["DECLINED · 已拒绝"]
+    P -.->|到期，仅展示| E["EXPIRED · 已过期"]
+    D & P -->|取消| C["CANCELLED · 已取消"]
+    A -->|建单前取消| C
+    P & R & E & C -->|修改| D
+```
+
+- POST 和 PUT 默认保存草稿。加 `?publish=true` 在一次事务内保存并发布，返回新的 `shareUrl`。发布要求非空明细、未来有效期和可信 HTTPS 门户地址。发布失败则整个写入回滚。
+- PUT 仅限开放且未建单的请求。提交完整 items，服务端重算含税金额和税额。保存会撤销旧链接并清空旧决定，重新发布后客户需重新确认。已接受报价直接修改返回 409，须先取消。
 - 有效 PUBLISHED 可转 ACCEPTED 或 DECLINED。同一决定重试不重复记录，反向决定冲突。员工代录要提供 contactChannel 和 note，操作者由当前用户提供。门户决定记录 PORTAL。接受不创建工单。到期未决定的 PUBLISHED 查询时按 EXPIRED 展示和筛选，读取不写库。已接受的价格不会随链接到期失效。
-- 无工单时员工可提供 reason 将草稿、已发布或已接受版本 CANCEL。发布及 REISSUE_LINK 使用随机令牌，数据库仅存 SHA-256 摘要和截止时间，重发使旧链接失效。公开报价接口只返回公开字段，响应禁止缓存。
+- 无工单时员工可提供 reason 将草稿、已发布或已接受报价 CANCEL。发布及 REISSUE_LINK 使用随机令牌，数据库仅存 SHA-256 摘要和截止时间，重发使旧链接失效。公开报价接口只返回公开字段，响应禁止缓存。
 
 ### 6.3 Booking、Job 与维修项目
 
-- BOOKING 初始 BOOKED，要求日期、时段及容量校验。WALK_IN 初始 CHECKED_IN，不携带请求、报价或预约字段。客户和车辆各自选择已有 ID 或新建资料。请求转化复制已接受的报价项目，否则复制请求需求；已有接受版本必须指定对应 acceptedQuoteId。直接建单要求非空项目。建单同时取消其余草稿和未决发布版本，保存双快照及初始阶段日志。
+#### 6.3.1 工单阶段（JobStage）
+
+预约和直接到店共用一套工单阶段。下图展示常用操作。后端允许任意两个不同阶段之间跳转或回退，前提是满足目标阶段的校验条件。
+
+```mermaid
+flowchart TD
+    B([BOOKING · 预约建单]) --> S["BOOKED · 已预约"]
+    W([WALK_IN · 到店建单]) --> I["CHECKED_IN · 已接车"]
+    S -->|到店接车| I
+    S -->|改期| S
+    S -->|记录未到店原因| N["NO_SHOW · 未到店"]
+    S -->|记录取消原因| C["CANCELLED · 已取消"]
+    I -->|开始维修| P["IN_PROGRESS · 维修中"]
+    P -->|填写暂停类型和原因| H["ON_HOLD · 已暂停"]
+    H -->|恢复维修| P
+    P -->|有效项目均已完成并计价| R["READY · 待取车"]
+    R -->|客户取车| F["COLLECTED · 已取车"]
+```
+
+- BOOKING 初始 BOOKED，要求日期、时段及容量校验。WALK_IN 初始 CHECKED_IN，不携带请求、报价或预约字段。客户和车辆各自选择已有 ID 或新建资料。请求转化复制已接受的报价项目，否则复制请求需求；已有已接受的报价时必须指定对应 acceptedQuoteId。直接建单要求非空项目。建单同时取消尚未接受的草稿或已发布报价，保存双快照及初始阶段日志。
 - 同一车行内按请求 ID 或幂等键防重，输入指纹相同重试返回已有工单，冲突返回 409。已取消的工单仍保留请求关联。仅 BOOKED 可以改期，改期不生成阶段日志。
 - 沿用工作区的看板规则，任意不同阶段可跳转或回退，按目标阶段校验。同阶段重试无新日志。常规路径为 BOOKED → CHECKED_IN → IN_PROGRESS ↔ ON_HOLD → READY → COLLECTED。每次实际变更与操作者日志同事务。
 - 进入 BOOKED 重查日期、时段和容量。CHECKED_IN 可录入成对的里程与单位，拒绝倒退或单位变化。ON_HOLD 需 holdReason 和原因。CANCELLED、NO_SHOW 需原因。READY 要求至少一条有效项目且全部完成并有单价和税率，结算最终价，完成保养时更新车辆保养日期。COLLECTED 禁止普通资料编辑。
-- 普通 PATCH 只修改预计分钟数和内外备注。项目批处理在 READY、COLLECTED、CANCELLED、NO_SHOW 禁用。ADD 不带 ID，默认 PENDING。UPDATE 指定本单项目，可设非取消状态，调价需备注。CANCEL 必须附备注，取消项目不可再改且不计费。operation 为输入专用。
+- 普通 PATCH 只修改预计分钟数和内外备注。
+
+#### 6.3.2 维修项目状态（JobItemStatus）
+
+每个维修项目独立更新。可编辑时，`UPDATE` 可以在三个未取消状态之间切换，`CANCEL` 必须填写备注。
+
+```mermaid
+flowchart TD
+    Add([ADD · 新增项目]) -->|默认| P["PENDING · 待开始"]
+    P <-->|UPDATE| I["IN_PROGRESS · 进行中"]
+    I <-->|UPDATE| D["COMPLETED · 已完成"]
+    P <-->|UPDATE| D
+    P -->|CANCEL| C["CANCELLED · 已取消"]
+    I -->|CANCEL| C
+    D -->|CANCEL| C
+```
+
+- 项目批处理在 READY、COLLECTED、CANCELLED、NO_SHOW 禁用。ADD 不带 ID，默认 PENDING。UPDATE 指定本单项目，可设非取消状态，调价需备注。CANCEL 必须附备注，取消项目不可再改且不计费。operation 为输入专用。
 
 ### 6.4 Dashboard
 
-PENDING 和 IN_REVIEW 按申请类型分别统计。待回复只计仍有效的发布报价，待预约按 6.1 的派生条件统计。今日和明日按车行时区统计占容量工单，未到店为截至今日仍 BOOKED。维修中、暂停、待取车按当前阶段计数。
+仅统计 PENDING 请求，按类型分别计入待预约申请和待报价申请。待回复只计仍有效的发布报价，待预约按 6.1 的派生条件统计。今日和明日按车行时区统计占容量工单，未到店为截至今日仍 BOOKED。维修中、暂停、待取车按当前阶段计数。
 
 ## 7. 计价
 
@@ -212,7 +316,7 @@ PENDING 和 IN_REVIEW 按申请类型分别统计。待回复只计仍有效的�
 
 请求保存提交时的联系方式和车辆描述。工单保存建单时的联系人和车辆快照。JSONB 使用 snake_case，含 schema_version 与 snapshot_at。历史不随档案修改，API 映射为限定字段的 DTO。
 
-[Flyway V1](src/main/resources/db/migration/V1__init_schema.sql) 与 [独立 PostgreSQL 脚本](GarageBirdBackend-V7.sql) 均含 14 张表和 70 条开发样例，空库初始化二选一。测试数据另见 [JSON fixture](src/test/resources/garage-v7-fixture.json)。以下为完整建表、约束、外键与索引定义。
+[Flyway V1](src/main/resources/db/migration/V1__init_schema.sql) 与 [独立 PostgreSQL 脚本](GarageBirdBackend-V7.sql) 均含 14 张表和 77 条开发样例，空库初始化二选一。测试数据另见 [JSON fixture](src/test/resources/garage-v7-fixture.json)。以下为完整建表、约束、外键与索引定义。
 
 ```sql
 
@@ -397,12 +501,11 @@ CREATE TABLE request (
   preferred_bucket varchar(40),
   customer_note text,
   internal_note text,
-  reviewed_at timestamptz,
   closed_at timestamptz,
   closed_reason varchar(40),
   created_at timestamptz NOT NULL,
   updated_at timestamptz NOT NULL,
-  CONSTRAINT ck_request_status CHECK (status IN ('PENDING','IN_REVIEW','AWAITING_CUSTOMER','CONVERTED','CLOSED')),
+  CONSTRAINT ck_request_status CHECK (status IN ('PENDING','AWAITING_CUSTOMER','CONVERTED','CLOSED')),
   CONSTRAINT ck_request_closed_reason CHECK (closed_reason IN ('DECLINED','EXPIRED','CANCELLED','DUPLICATE','SPAM','OTHER')),
   CONSTRAINT ck_request_close CHECK ((status = 'CLOSED') = (closed_at IS NOT NULL)
     AND (status = 'CLOSED') = (closed_reason IS NOT NULL)),
@@ -443,7 +546,6 @@ CREATE TABLE quote (
   garage_id bigint NOT NULL,
   request_id bigint NOT NULL,
   quote_number varchar(48) NOT NULL,
-  version integer NOT NULL DEFAULT 1,
   status varchar(40) NOT NULL DEFAULT 'DRAFT',
   currency varchar(3) NOT NULL,
   subtotal_cents bigint NOT NULL DEFAULT 0,
@@ -470,10 +572,8 @@ CREATE TABLE quote (
   CONSTRAINT ck_quote_total_cents_nonneg CHECK (total_cents >= 0)
 );
 
-ALTER TABLE quote ADD CONSTRAINT uq_quote_number_version UNIQUE (garage_id, quote_number, version);
-ALTER TABLE quote ADD CONSTRAINT uq_quote_request_version UNIQUE (garage_id, request_id, version);
-ALTER TABLE quote ADD CONSTRAINT ck_quote_version CHECK (version >= 1);
-CREATE UNIQUE INDEX uq_quote_active ON quote (garage_id, request_id) WHERE status IN ('PUBLISHED', 'ACCEPTED');
+ALTER TABLE quote ADD CONSTRAINT uq_quote_number UNIQUE (garage_id, quote_number);
+ALTER TABLE quote ADD CONSTRAINT uq_quote_request UNIQUE (garage_id, request_id);
 CREATE INDEX ix_quote_status ON quote (garage_id, status, valid_until);
 
 CREATE TABLE quote_item (

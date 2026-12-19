@@ -86,22 +86,13 @@ public class RequestQuoteService {
     return quoteItemRepo.findByGarageIdAndQuoteIdOrderBySortOrderAscIdAsc(g, id);
   }
 
-  private List<QuoteEntity> quotes(long g, long id) {
-    return qr.findByGarageIdAndRequestIdOrderByVersionDesc(g, id);
-  }
-
-  private QuoteEntity latest(long g, long id) {
-    return qr.findFirstByGarageIdAndRequestIdOrderByVersionDesc(g, id).orElse(null);
-  }
-
   private boolean hasJob(long g, long id) {
     return jobRepo.existsByGarageIdAndRequestId(g, id);
   }
 
   private RequestDTO requestDto(RequestEntity r, boolean detail) {
-    var versions = quotes(r.getGarageId(), r.getId());
-    var latest = versions.isEmpty() ? null : versions.get(0);
-    boolean accepted = versions.stream().anyMatch(q -> q.getStatus() == QuoteStatus.ACCEPTED);
+    var latest = qr.findByGarageIdAndRequestId(r.getGarageId(), r.getId()).orElse(null);
+    boolean accepted = latest != null && latest.getStatus() == QuoteStatus.ACCEPTED;
     return rm.toDto(r, detail ? requestItems(r.getGarageId(), r.getId()) : List.of(), latest, accepted && !hasJob(r.getGarageId(), r.getId()), detail);
   }
 
@@ -129,8 +120,8 @@ public class RequestQuoteService {
     var ids = rows.getContent().stream().map(RequestEntity::getId).toList();
     var latest = new HashMap<Long, QuoteEntity>();
     var accepted = new HashSet<Long>();
-    for (var quote : qr.findByGarageIdAndRequestIdInOrderByVersionDesc(g, ids)) {
-      latest.putIfAbsent(quote.getRequestId(), quote);
+    for (var quote : qr.findByGarageIdAndRequestIdIn(g, ids)) {
+      latest.put(quote.getRequestId(), quote);
       if (quote.getStatus() == QuoteStatus.ACCEPTED) accepted.add(quote.getRequestId());
     }
     accepted.removeAll(jobRepo.convertedRequestIds(g, ids));
@@ -187,24 +178,15 @@ public class RequestQuoteService {
     var reason = requestUpdateDTO.closedReason();
     require((target == RequestStatus.CLOSED) == (reason != null), "Provide a reason only when closing");
     if (target == null) return requestDto(r, true);
-    switch (target) {
-      case IN_REVIEW -> {
-        conflict(r.getStatus() == RequestStatus.PENDING, "Not pending");
-        r.setStatus(target);
-        r.setReviewedAt(Instant.now());
+    require(target == RequestStatus.CLOSED, "Request status is managed by the server");
+    conflict(r.isOpen(), "Request closed or converted");
+    qr.findByGarageIdAndRequestId(g, id).ifPresent(q -> {
+      if (q.getStatus() == QuoteStatus.ACCEPTED) conflict(false, "Cancel accepted quote explicitly");
+      if (q.getStatus() == QuoteStatus.PUBLISHED || q.getStatus() == QuoteStatus.DRAFT) {
+        q.cancel(reason.name());
       }
-      case CLOSED -> {
-        conflict(r.isOpen(), "Request closed or converted");
-        for (var q : quotes(g, id)) {
-          if (q.getStatus() == QuoteStatus.ACCEPTED) conflict(false, "Cancel accepted quote explicitly");
-          if (q.getStatus() == QuoteStatus.PUBLISHED || q.getStatus() == QuoteStatus.DRAFT) {
-            q.cancel(reason.name());
-          }
-        }
-        r.close(reason);
-      }
-      default -> require(false, "Request status is managed by the server");
-    }
+    });
+    r.close(reason);
     return requestDto(r, true);
   }
 
@@ -243,28 +225,44 @@ public class RequestQuoteService {
     q.setValidUntil(in.validUntil());
   }
 
-  public QuoteDTO createQuote(long g, long requestId, QuoteDTO in) {
+  public QuoteDTO createQuote(long g, long requestId, QuoteDTO in, boolean publish) {
     var garage = garages.lockOrThrow(g);
     var r = requestRepo.getOrThrow(g, requestId);
     conflict(r.isOpen(), "Request not open");
-    var last = latest(g, requestId);
+    conflict(qr.findByGarageIdAndRequestId(g, requestId).isEmpty(), "Request already has a quote; edit it instead");
     var q = new QuoteEntity();
     q.setGarageId(g);
     q.setRequestId(requestId);
-    q.setQuoteNumber(last == null ? "Q-" + UUID.randomUUID() : last.getQuoteNumber());
-    q.setVersion(last == null ? 1 : last.getVersion() + 1);
+    q.setQuoteNumber("Q-" + UUID.randomUUID());
     q.setCurrency(garage.getCurrency());
     qr.saveAndFlush(q);
-    setItems(q, in);
-    return quoteDto(q, true, null);
+    return saveQuote(r, q, in, publish);
   }
 
-  public QuoteDTO updateQuote(long g, long id, QuoteDTO in) {
+  public QuoteDTO updateQuote(long g, long id, QuoteDTO in, boolean publish) {
     garages.lockOrThrow(g);
     var q = qr.getOrThrow(g, id);
-    conflict(q.getStatus() == QuoteStatus.DRAFT, "Only draft quotes can be edited");
+    var r = requestRepo.getOrThrow(g, q.getRequestId());
+    conflict(r.isOpen() && !hasJob(g, r.getId()), "Request closed or converted");
+    conflict(q.getStatus() != QuoteStatus.ACCEPTED, "Cancel the accepted quote before editing");
+    q.resetDraft();
+    return saveQuote(r, q, in, publish);
+  }
+
+  private QuoteDTO saveQuote(RequestEntity r, QuoteEntity q, QuoteDTO in, boolean publish) {
     setItems(q, in);
-    return quoteDto(q, true, null);
+    if (!publish) r.setStatus(RequestStatus.PENDING);
+    return quoteDto(q, true, publish ? publishQuote(r, q) : null);
+  }
+
+  private String publishQuote(RequestEntity r, QuoteEntity q) {
+    conflict(r.isOpen() && q.getStatus() == QuoteStatus.DRAFT, "Only an open request's draft can be published");
+    require(q.getValidUntil() != null && q.getValidUntil().isAfter(Instant.now())
+      && !quoteItems(q.getGarageId(), q.getId()).isEmpty(), "Valid expiry and items required");
+    q.setStatus(QuoteStatus.PUBLISHED);
+    q.setPublishedAt(Instant.now());
+    r.setStatus(RequestStatus.AWAITING_CUSTOMER);
+    return link(q);
   }
 
   private String link(QuoteEntity q) {
@@ -297,19 +295,7 @@ public class RequestQuoteService {
     switch (in.action()) {
       case PUBLISH -> {
         if (q.effectiveStatus() == QuoteStatus.PUBLISHED) return quoteDto(q, true, null);
-        conflict(r.isOpen() && q.getStatus() == QuoteStatus.DRAFT && latest(g, r.getId()).getId().equals(q.getId()), "Not current draft");
-        require(q.getValidUntil() != null && q.getValidUntil().isAfter(Instant.now()) && !quoteItems(g, id).isEmpty(), "Valid expiry and items required");
-        for (var old : quotes(g, r.getId()))
-          if (!old.getId().equals(id) && List.of(QuoteStatus.PUBLISHED, QuoteStatus.ACCEPTED, QuoteStatus.DRAFT).contains(old.getStatus())) {
-            conflict(!hasJob(g, r.getId()), "Existing job");
-            old.setStatus(QuoteStatus.SUPERSEDED);
-            old.setPublicTokenHash(null);
-          }
-        qr.flush();
-        q.setStatus(QuoteStatus.PUBLISHED);
-        q.setPublishedAt(Instant.now());
-        r.setStatus(RequestStatus.AWAITING_CUSTOMER);
-        url = link(q);
+        url = publishQuote(r, q);
       }
       case REISSUE_LINK -> {
         conflict(q.getStatus() == QuoteStatus.PUBLISHED && q.getValidUntil().isAfter(Instant.now()) && r.isOpen(), "Quote cannot be reissued");

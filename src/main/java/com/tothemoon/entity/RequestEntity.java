@@ -78,9 +78,6 @@ public class RequestEntity {
   @Column(name = "internal_note", columnDefinition = "text")
   private String internalNote;
 
-  @Column(name = "reviewed_at")
-  private Instant reviewedAt;
-
   @Column(name = "closed_at")
   private Instant closedAt;
 

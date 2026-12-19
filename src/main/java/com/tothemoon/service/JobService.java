@@ -251,11 +251,9 @@ public class JobService {
     if (r != null) {
       r.setCustomerId(c.getId());
       r.setVehicleId(v.getId());
-      for (var version : quotes.findByGarageIdAndRequestIdOrderByVersionDesc(g, r.getId())) {
-        if (version.getStatus() == QuoteStatus.DRAFT || version.getStatus() == QuoteStatus.PUBLISHED) {
-          version.cancel("CONVERTED");
-        }
-      }
+      quotes.findByGarageIdAndRequestId(g, r.getId())
+        .filter(quote -> quote.getStatus() == QuoteStatus.DRAFT || quote.getStatus() == QuoteStatus.PUBLISHED)
+        .ifPresent(quote -> quote.cancel("CONVERTED"));
       r.setStatus(RequestStatus.CONVERTED);
     }
     log(j, null, j.getStage(), actor, over ? in.overCapacityReason() : null);
@@ -365,7 +363,6 @@ public class JobService {
     var rs = requests.findAllByGarageIdOrderByIdAsc(g);
     var qs = quotes.findAllByGarageIdOrderByIdAsc(g);
     var js = jobs.findAllByGarageIdOrderByIdAsc(g);
-    var pending = Set.of(RequestStatus.PENDING, RequestStatus.IN_REVIEW);
     var booked = js.stream().filter(j -> j.getScheduledDate() != null && !List.of(JobStage.CANCELLED, JobStage.NO_SHOW).contains(j.getStage())).toList();
     var converted = new HashSet<Long>();
     for (var job : js) if (job.getRequestId() != null) converted.add(job.getRequestId());
@@ -378,8 +375,8 @@ public class JobService {
     var waiting = rs.stream().filter(r -> r.getStatus() == RequestStatus.AWAITING_CUSTOMER
       && !converted.contains(r.getId())).toList();
     return new DashboardDTO(
-      (int) rs.stream().filter(r -> r.getType() == RequestType.BOOKING && pending.contains(r.getStatus())).count(),
-      (int) rs.stream().filter(r -> r.getType() == RequestType.QUOTE && pending.contains(r.getStatus())).count(),
+      (int) rs.stream().filter(r -> r.getType() == RequestType.BOOKING && r.getStatus() == RequestStatus.PENDING).count(),
+      (int) rs.stream().filter(r -> r.getType() == RequestType.QUOTE && r.getStatus() == RequestStatus.PENDING).count(),
       (int) waiting.stream().filter(r -> published.contains(r.getId())).count(),
       (int) waiting.stream().filter(r -> accepted.contains(r.getId())).count(),
       (int) booked.stream().filter(j -> today.equals(j.getScheduledDate())).count(),
