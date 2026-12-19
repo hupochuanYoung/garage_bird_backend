@@ -1,6 +1,7 @@
 package com.tothemoon;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.tothemoon.dto.quote.QuoteActionDTO;
 import com.tothemoon.dto.quote.QuoteDTO;
 import com.tothemoon.entity.*;
 import com.tothemoon.enums.*;
@@ -46,13 +47,33 @@ public class QuoteWorkflowTest extends TestCase {
     quote.setPublicTokenHash("old");
     lines.add(new QuoteItemEntity());
     var mapper = new ObjectMapper().findAndRegisterModules();
-    service = new RequestQuoteService(repository(GarageRepository.class), repository(RequestRepository.class),
-      null, repository(QuoteRepository.class), repository(QuoteItemRepository.class),
-      repository(JobRepository.class), null, null, new QuoteMapper(), mapper, "https://garage.example");
+    service = serviceFor("https://garage.example");
     edit = mapper.readValue("""
       {"items":[{"description":"Brake discs","unitPriceCents":6150,"quantityHundredths":200,
       "unit":"JOB","vatRateBp":2300}],"validUntil":"%s"}
       """.formatted(Instant.now().plusSeconds(3600)), QuoteDTO.class);
+  }
+
+  private RequestQuoteService serviceFor(String origin) {
+    return new RequestQuoteService(repository(GarageRepository.class), repository(RequestRepository.class),
+      null, repository(QuoteRepository.class), repository(QuoteItemRepository.class),
+      repository(JobRepository.class), null, null, new QuoteMapper(), new ObjectMapper(), origin);
+  }
+
+  public void testPublishWithoutPortalAndRecordPhoneDecision() {
+    for (String origin : List.of("", "http://localhost:8080", "https://")) {
+      service = serviceFor(origin);
+      var result = service.updateQuote(1, 3, edit, true);
+      assertEquals(QuoteStatus.PUBLISHED, result.status());
+      assertNull(result.shareUrl());
+      assertNull(quote.getPublicTokenHash());
+      try {
+        service.action(1, 3, new QuoteActionDTO(QuoteAction.REISSUE_LINK, null, null, null), "staff");
+        fail();
+      } catch (ResponseStatusException e) { assertEquals(409, e.getStatusCode().value()); }
+    }
+    var accept = new QuoteActionDTO(QuoteAction.ACCEPT, ContactChannel.PHONE, null, "Confirmed by phone");
+    assertEquals(QuoteStatus.ACCEPTED, service.action(1, 3, accept, "staff").status());
   }
 
   public void testRepriceAndPublish() {

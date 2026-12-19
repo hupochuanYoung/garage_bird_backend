@@ -59,7 +59,20 @@ public class RequestQuoteService {
     this.qm = qm;
     this.qr = qr;
     this.snake = om.copy().setPropertyNamingStrategy(PropertyNamingStrategies.SNAKE_CASE);
-    this.portalOrigin = origin;
+    this.portalOrigin = trustedOrigin(origin);
+  }
+
+  private static String trustedOrigin(String value) {
+    if (value == null || value.isBlank()) return null;
+    try {
+      var uri = java.net.URI.create(value.trim());
+      if (!"https".equalsIgnoreCase(uri.getScheme()) || uri.getHost() == null
+          || uri.getRawUserInfo() != null || uri.getRawQuery() != null || uri.getRawFragment() != null
+          || !uri.getRawPath().matches("/*") || uri.getPort() == 0 || uri.getPort() > 65535) return null;
+      return "https://" + uri.getRawAuthority();
+    } catch (IllegalArgumentException invalidOrigin) {
+      return null;
+    }
   }
 
   static String hash(String raw) {
@@ -262,17 +275,17 @@ public class RequestQuoteService {
     q.setStatus(QuoteStatus.PUBLISHED);
     q.setPublishedAt(Instant.now());
     r.setStatus(RequestStatus.AWAITING_CUSTOMER);
-    return link(q);
+    return portalOrigin == null ? null : link(q);
   }
 
   private String link(QuoteEntity q) {
-    require(portalOrigin != null && portalOrigin.startsWith("https://"), "Configure trusted HTTPS portal origin");
+    conflict(portalOrigin != null, "Sharing unavailable. Configure GARAGEBIRD_PORTAL_ORIGIN with an HTTPS origin.");
     byte[] b = new byte[32];
     new SecureRandom().nextBytes(b);
     String token = Base64.getUrlEncoder().withoutPadding().encodeToString(b);
     q.setPublicTokenHash(hash(token));
     q.setPublicTokenExpiresAt(q.getValidUntil());
-    return portalOrigin.replaceAll("/+$", "") + "/quotes/" + token;
+    return portalOrigin + "/quotes/" + token;
   }
 
   private void decision(QuoteEntity q, boolean accept, String actor, ContactChannel channel, String note) {

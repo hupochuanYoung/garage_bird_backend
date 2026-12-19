@@ -255,9 +255,10 @@ flowchart LR
     P & R & E & C -->|修改| D
 ```
 
-- POST 和 PUT 默认保存草稿。加 `?publish=true` 在一次事务内保存并发布，返回新的 `shareUrl`。发布要求非空明细、未来有效期和可信 HTTPS 门户地址。发布失败则整个写入回滚。
+- POST 和 PUT 默认保存草稿。加 `?publish=true` 在一次事务内保存并发布。发布要求非空明细和未来有效期。发布失败则整个写入回滚。
 - PUT 仅限开放且未建单的请求。提交完整 items，服务端重算含税金额和税额。保存会撤销旧链接并清空旧决定，重新发布后客户需重新确认。已接受报价直接修改返回 409，须先取消。
 - 有效 PUBLISHED 可转 ACCEPTED 或 DECLINED。同一决定重试不重复记录，反向决定冲突。员工代录要提供 contactChannel 和 note，操作者由当前用户提供。门户决定记录 PORTAL。接受不创建工单。到期未决定的 PUBLISHED 查询时按 EXPIRED 展示和筛选，读取不写库。已接受的价格不会随链接到期失效。
+- 客户链接可选。`GARAGEBIRD_PORTAL_ORIGIN` 配置为有效 HTTPS 源（例如 `https://portal.example.com`）时，发布返回 `shareUrl`。未配置或配置无效时，发布仍成功，不生成令牌和链接，员工可代录接受或拒绝。此时 `REISSUE_LINK` 返回 409。
 - 无工单时员工可提供 reason 将草稿、已发布或已接受报价 CANCEL。发布及 REISSUE_LINK 使用随机令牌，数据库仅存 SHA-256 摘要和截止时间，重发使旧链接失效。公开报价接口只返回公开字段，响应禁止缓存。
 
 ### 6.3 Booking、Job 与维修项目
