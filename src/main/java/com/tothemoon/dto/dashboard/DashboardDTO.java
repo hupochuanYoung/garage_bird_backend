@@ -11,6 +11,9 @@ public record DashboardDTO(
   int todayBookingCount,
   int tomorrowBookingCount,
   int notCheckedInCount,
+  int todayExpectedArrivalCount,
+  int overdueArrivalCount,
+  int checkedInCount,
   int inProgressCount,
   int onHoldCount,
   int readyCount

@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project version="4">
+  <component name="dataSourceStorageLocal" created-in="IU-262.13339.17">
+    <data-source name="garagebird@localhost" uuid="bbb6e27a-5fe1-4a8d-9a79-cb5a3a3ab6b1">
+      <database-info product="" version="" jdbc-version="" driver-name="" driver-version="" dbms="POSTGRES" />
+      <user-name>garagebird</user-name>
+      <schema-mapping />
+    </data-source>
+  </component>
+</project>

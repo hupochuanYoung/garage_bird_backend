@@ -51,7 +51,7 @@ Java 17 · Spring Boot 3.4.1 · JPA · PostgreSQL · Flyway。V7 是业务契约
 
 | 方法 | 路径 | 作用 | 使用场景 | Query | Request DTO | Response DTO | 成功码 |
 |---|---|---|---|---|---|---|---|
-| GET | `/api/v1/garages/{garageId}/dashboard` | 汇总请求、预约和维修阶段的数量 | 首页加载或刷新时，一次获取待报价、待预约、未到店和待取车等计数。 | — | `—` | `DashboardDTO` | 200 |
+| GET | `/api/v1/garages/{garageId}/dashboard` | 汇总待办请求、接车安排和维修进度 | 首页加载或刷新时，一次获取待报价、待确认预约、等客户答复、接受后待预约、今日/明日预约总量、截至今日未到店总数、今日待到店、逾期未到店、已接车待维修、维修中、暂停和待取车计数。统计口径见 6.4。 | — | `—` | `DashboardDTO` | 200 |
 | GET | `/api/v1/garages/{garageId}/settings` | 读取车行资料、营业时段和停业日期 | 管理员打开设置页时，加载每周分段营业时间和节假日安排。 | — | `—` | `GarageSettingsDTO` | 200 |
 | PUT | `/api/v1/garages/{garageId}/settings` | 保存设置并校验现有预约 | 管理员调整容量或增加假期。提交停业列表时需包含要保留的记录，若影响已有预约则整次更新回滚。 | — | `GarageSettingsDTO` | `GarageSettingsDTO` | 200 |
 | GET | `/api/v1/garages/{garageId}/availability` | 查询指定日期范围内的剩余容量和可选时段 | 员工代客预约或改期前，在日历中查看哪些日期和时段可选。 | from, to | `—` | `List<AvailabilityDTO>` | 200 |
@@ -124,7 +124,7 @@ Java 17 · Spring Boot 3.4.1 · JPA · PostgreSQL · Flyway。V7 是业务契约
 | `PageDTO<T>` | `List<T> items` · `int page` · `int size` · `long totalElements` · `int totalPages` |
 | `VehicleIdentityDTO` | `String regNumber` · `String regCountry` · `String make` · `String model` · `String variant` · `String vin` · `Integer year` · `Integer engineSizeCc` · `FuelType fuelType` · `Transmission transmission` |
 | `CustomerDTO` | `Long id` RO · `String name` · `String phone` · `String email` · `String internalNote` · `ContactChannel preferredContact` · `Boolean archived` · `Instant archivedAt` RO |
-| `DashboardDTO` | `int pendingBookingCount` · `int pendingQuoteCount` · `int awaitingCustomerCount` · `int awaitingBookingCount` · `int todayBookingCount` · `int tomorrowBookingCount` · `int notCheckedInCount` · `int inProgressCount` · `int onHoldCount` · `int readyCount` |
+| `DashboardDTO` | `int pendingBookingCount` · `int pendingQuoteCount` · `int awaitingCustomerCount` · `int awaitingBookingCount` · `int todayBookingCount` · `int tomorrowBookingCount` · `int notCheckedInCount` · `int todayExpectedArrivalCount` · `int overdueArrivalCount` · `int checkedInCount` · `int inProgressCount` · `int onHoldCount` · `int readyCount` |
 | `GarageSettingsDTO` | `Long id` RO · `String name` · `String phone` · `String email` · `String addressLine1` · `String addressLine2` · `String city` · `String county` · `String eircode` · `String timezone` · `String currency` · `BigDecimal latitude` · `BigDecimal longitude` · `Integer maxDailyCapacity` · `Integer leadTimeHours` · `Boolean active` · `List<BusinessHours> businessHours` · `List<Closure> closures` |
 | `GarageSettingsDTO.Closure` | `LocalDate startDate` · `LocalDate endDate` · `String reason` |
 | `GarageSettingsDTO.BusinessHours` | `Integer dayOfWeek` · `LocalTime openTime` · `LocalTime closeTime` |
@@ -307,7 +307,29 @@ flowchart TD
 
 ### 6.4 Dashboard
 
-仅统计 PENDING 请求，按类型分别计入待预约申请和待报价申请。待回复只计仍有效的发布报价，待预约按 6.1 的派生条件统计。今日和明日按车行时区统计占容量工单，未到店为截至今日仍 BOOKED。维修中、暂停、待取车按当前阶段计数。
+看板用于处理咨询、报价、预约、接车、维修和交车，不统计财务预算或员工绩效。所有计数仅限当前车行，无匹配记录时返回 0；今日、明日及逾期判断均使用车行时区的本地日期。
+
+| 字段 | 页面含义 | 统计条件 |
+|---|---|---|
+| `pendingBookingCount` | 待确认预约申请 | Request.type = BOOKING 且 status = PENDING |
+| `pendingQuoteCount` | 待报价申请 | Request.type = QUOTE 且 status = PENDING，包含尚未发布的报价草稿对应请求 |
+| `awaitingCustomerCount` | 等客户答复 | Request.status = AWAITING_CUSTOMER，无关联工单，报价仍为有效 PUBLISHED；已过期、已拒绝或已取消报价不计入 |
+| `awaitingBookingCount` | 接受后待安排预约 | Request.status = AWAITING_CUSTOMER，报价为 ACCEPTED，且无任何关联工单，等同 6.1 的 AWAITING_BOOKING；已接受报价不因有效期过去而失效 |
+| `todayBookingCount` | 今日预约总量 | scheduledDate = 今天，排除 CANCELLED、NO_SHOW；已接车、维修中、暂停、完工和已取车仍计入 |
+| `tomorrowBookingCount` | 明日预约总量 | scheduledDate = 明天，排除 CANCELLED、NO_SHOW；不限定为 BOOKED |
+| `notCheckedInCount` | 截至今日未到店总数 | Job.stage = BOOKED 且 scheduledDate <= 今天，包含今日待到店和逾期未到店，不含未来预约 |
+| `todayExpectedArrivalCount` | 今日待到店 | Job.stage = BOOKED 且 scheduledDate = 今天 |
+| `overdueArrivalCount` | 逾期未到店，待确认 | Job.stage = BOOKED 且 scheduledDate < 今天；不含今天，也不自动将工单改为 NO_SHOW |
+| `checkedInCount` | 已接车待维修 | Job.stage = CHECKED_IN |
+| `inProgressCount` | 维修中 | Job.stage = IN_PROGRESS |
+| `onHoldCount` | 暂停中 | Job.stage = ON_HOLD |
+| `readyCount` | 已完工待取车 | Job.stage = READY |
+
+保留 todayBookingCount、tomorrowBookingCount、notCheckedInCount 的原统计口径。预约总量不会因接车、维修、完工或取车而减少；取消和标记 NO_SHOW 后不再计入。未到店计数只包含仍为 BOOKED 且有预约日期的工单，并满足 `notCheckedInCount = todayExpectedArrivalCount + overdueArrivalCount`。例如今天预约 10 辆、其中 6 辆已接车，另有昨天预约的 2 辆仍未到店，则今日预约总量为 10、今日待到店为 4、逾期未到店为 2、截至今日未到店总数为 6。
+
+维修进度四项按当前阶段统计，不受预约日期限制，因此也包含直接到店工单。COLLECTED、CANCELLED、NO_SHOW 不计入未到店或维修进度；其中 COLLECTED 仍计入对应预约日期的预约总量。
+
+DashboardDTO 只返回汇总数字，详情复用请求、报价和工单查询接口。例如今日待到店使用 `jobs?date=今天&stage=BOOKED`，逾期未到店使用 `jobs?to=昨天&stage=BOOKED`，截至今日未到店使用 `jobs?to=今天&stage=BOOKED`，已接车待维修使用 `jobs?stage=CHECKED_IN`。今日/明日预约总量的详情按对应 date 查询，同时使用多值 stage 筛选 BOOKED、CHECKED_IN、IN_PROGRESS、ON_HOLD、READY、COLLECTED。
 
 ## 7. 计价
 

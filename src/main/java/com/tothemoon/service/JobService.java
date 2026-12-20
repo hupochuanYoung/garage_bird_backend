@@ -363,7 +363,9 @@ public class JobService {
     var rs = requests.findAllByGarageIdOrderByIdAsc(g);
     var qs = quotes.findAllByGarageIdOrderByIdAsc(g);
     var js = jobs.findAllByGarageIdOrderByIdAsc(g);
-    var booked = js.stream().filter(j -> j.getScheduledDate() != null && !List.of(JobStage.CANCELLED, JobStage.NO_SHOW).contains(j.getStage())).toList();
+    var appointments = js.stream().filter(j -> j.getScheduledDate() != null
+      && !List.of(JobStage.CANCELLED, JobStage.NO_SHOW).contains(j.getStage())).toList();
+    var booked = js.stream().filter(j -> j.getStage() == JobStage.BOOKED && j.getScheduledDate() != null).toList();
     var converted = new HashSet<Long>();
     for (var job : js) if (job.getRequestId() != null) converted.add(job.getRequestId());
     var accepted = new HashSet<Long>();
@@ -379,10 +381,12 @@ public class JobService {
       (int) rs.stream().filter(r -> r.getType() == RequestType.QUOTE && r.getStatus() == RequestStatus.PENDING).count(),
       (int) waiting.stream().filter(r -> published.contains(r.getId())).count(),
       (int) waiting.stream().filter(r -> accepted.contains(r.getId())).count(),
+      (int) appointments.stream().filter(j -> today.equals(j.getScheduledDate())).count(),
+      (int) appointments.stream().filter(j -> today.plusDays(1).equals(j.getScheduledDate())).count(),
+      (int) booked.stream().filter(j -> !j.getScheduledDate().isAfter(today)).count(),
       (int) booked.stream().filter(j -> today.equals(j.getScheduledDate())).count(),
-      (int) booked.stream().filter(j -> today.plusDays(1).equals(j.getScheduledDate())).count(),
-      (int) booked.stream().filter(j -> j.getStage() == JobStage.BOOKED && !j.getScheduledDate().isAfter(today)).count(),
-      count(js, JobStage.IN_PROGRESS), count(js, JobStage.ON_HOLD), count(js, JobStage.READY));
+      (int) booked.stream().filter(j -> j.getScheduledDate().isBefore(today)).count(),
+      count(js, JobStage.CHECKED_IN), count(js, JobStage.IN_PROGRESS), count(js, JobStage.ON_HOLD), count(js, JobStage.READY));
   }
 
   private int count(List<JobEntity> jobs, JobStage s) {
