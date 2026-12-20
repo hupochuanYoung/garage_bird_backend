@@ -722,3 +722,314 @@ CREATE UNIQUE INDEX uq_job_idempotency ON job (garage_id, idempotency_key) WHERE
 ALTER TABLE job ADD CONSTRAINT ck_job_idempotency_pair CHECK ((idempotency_key IS NULL) = (creation_fingerprint IS NULL));
 CREATE UNIQUE INDEX uq_quote_public_token ON quote (public_token_hash) WHERE public_token_hash IS NOT NULL;
 ```
+
+
+
+```
+erDiagram
+direction TB
+garage ||..o{ garage_business_hours : "营业时段"
+garage ||..o{ garage_closure : "停业记录"
+garage ||..o{ garage_service : "服务目录"
+garage ||..o{ customer : "客户档案"
+garage ||..o{ vehicle : "车辆档案"
+garage ||..o{ request : "业务请求"
+
+    customer ||..o{ customer_vehicle : "关联记录"
+    vehicle ||..o{ customer_vehicle : "关联记录"
+
+    customer |o..o{ request : "关联客户"
+    vehicle |o..o{ request : "关联车辆"
+    request ||..o{ request_item : "需求明细"
+    garage_service |o..o{ request_item : "目录服务"
+
+    request ||..o| quote : "报价"
+    quote ||..o{ quote_item : "报价明细"
+    garage_service |o..o{ quote_item : "目录服务"
+
+    request |o..o| job : "转为工单"
+    quote |o..o| job : "用于建单"
+    customer ||..o{ job : "工单客户"
+    vehicle ||..o{ job : "维修车辆"
+    job ||..o{ job_item : "维修明细"
+    job ||..o{ job_status_change : "阶段日志"
+    garage_service |o..o{ job_item : "目录服务"
+    quote_item |o..o{ job_item : "来源报价明细"
+```
+
+
+
+
+
+```
+erDiagram
+    direction TB
+
+    garage ||..o{ garage_business_hours : "营业时段"
+    garage ||..o{ garage_closure : "停业记录"
+    garage ||..o{ garage_service : "服务目录"
+    garage ||..o{ customer : "客户档案"
+    garage ||..o{ vehicle : "车辆档案"
+    garage ||..o{ customer_vehicle : "所属车行"
+    garage ||..o{ request : "业务请求"
+    garage ||..o{ request_item : "所属车行"
+    garage ||..o{ quote : "所属车行"
+    garage ||..o{ quote_item : "所属车行"
+    garage ||..o{ job : "所属车行"
+    garage ||..o{ job_item : "所属车行"
+    garage ||..o{ job_status_change : "所属车行"
+
+    customer ||..o{ customer_vehicle : "关联客户"
+    vehicle ||..o{ customer_vehicle : "关联车辆"
+    customer |o..o{ request : "关联客户"
+    vehicle |o..o{ request : "关联车辆"
+    request ||..o{ request_item : "需求明细"
+    garage_service |o..o{ request_item : "目录服务"
+    request ||..o| quote : "报价"
+    quote ||..o{ quote_item : "报价明细"
+    garage_service |o..o{ quote_item : "目录服务"
+    customer ||..o{ job : "工单客户"
+    vehicle ||..o{ job : "维修车辆"
+    request |o..o| job : "转为工单"
+    quote |o..o| job : "用于建单"
+    job ||..o{ job_item : "维修明细"
+    garage_service |o..o{ job_item : "目录服务"
+    quote_item |o..o{ job_item : "来源报价明细"
+    job ||..o{ job_status_change : "阶段日志"
+
+    garage {
+        bigint id PK
+        varchar name
+        varchar phone
+        varchar email
+        varchar address_line1
+        varchar address_line2
+        varchar city
+        varchar county
+        varchar eircode
+        numeric latitude
+        numeric longitude
+        varchar timezone
+        varchar currency
+        integer max_daily_capacity
+        integer lead_time_hours
+        boolean is_active
+        timestamptz created_at
+        timestamptz updated_at
+    }
+
+    garage_business_hours {
+        bigint id PK
+        bigint garage_id FK
+        integer day_of_week
+        time open_time
+        time close_time
+    }
+
+    garage_closure {
+        bigint id PK
+        bigint garage_id FK
+        date start_date
+        date end_date
+        varchar reason
+        timestamptz created_at
+    }
+
+    garage_service {
+        bigint id PK
+        bigint garage_id FK
+        varchar name
+        text description
+        varchar category
+        varchar origin
+        varchar pricing_type
+        bigint default_price_cents
+        integer default_vat_rate_bp
+        varchar unit
+        integer estimated_minutes
+        boolean is_active
+        boolean is_visible_online
+        boolean is_bookable_online
+        integer sort_order
+        timestamptz created_at
+        timestamptz updated_at
+    }
+
+    customer {
+        bigint id PK
+        bigint garage_id FK
+        varchar name
+        varchar phone
+        varchar email
+        varchar preferred_contact
+        text internal_note
+        timestamptz archived_at
+        timestamptz created_at
+        timestamptz updated_at
+    }
+
+    vehicle {
+        bigint id PK
+        bigint garage_id FK
+        varchar reg_number
+        varchar reg_number_normalized
+        varchar reg_country
+        varchar vin
+        varchar make
+        varchar model
+        varchar variant
+        integer year
+        varchar fuel_type
+        integer engine_size_cc
+        varchar transmission
+        varchar color
+        integer last_odometer_value
+        varchar last_odometer_unit
+        date nct_due_date
+        date last_service_date
+        text internal_note
+        timestamptz created_at
+        timestamptz updated_at
+    }
+
+    customer_vehicle {
+        bigint id PK
+        bigint garage_id FK
+        bigint customer_id FK
+        bigint vehicle_id FK
+        varchar relationship
+        timestamptz created_at
+        timestamptz ended_at
+    }
+
+    request {
+        bigint id PK
+        bigint garage_id FK
+        bigint customer_id FK
+        bigint vehicle_id FK
+        varchar request_number
+        varchar type
+        varchar source
+        varchar status
+        jsonb customer_snapshot_json
+        jsonb vehicle_snapshot_json
+        varchar contact_channel
+        date preferred_date
+        varchar preferred_bucket
+        text customer_note
+        text internal_note
+        timestamptz closed_at
+        varchar closed_reason
+        timestamptz created_at
+        timestamptz updated_at
+    }
+
+    request_item {
+        bigint id PK
+        bigint garage_id FK
+        bigint request_id FK
+        bigint service_id FK
+        varchar description
+        integer quantity_hundredths
+        text note
+        integer sort_order
+    }
+
+    quote {
+        bigint id PK
+        bigint garage_id FK
+        bigint request_id FK
+        varchar quote_number
+        varchar status
+        varchar currency
+        bigint subtotal_cents
+        bigint vat_total_cents
+        bigint total_cents
+        text customer_note
+        timestamptz valid_until
+        timestamptz published_at
+        varchar decision_actor
+        varchar decision_channel
+        text decision_note
+        varchar cancellation_reason
+        timestamptz accepted_at
+        timestamptz declined_at
+        varchar public_token_hash
+        timestamptz public_token_expires_at
+        timestamptz created_at
+        timestamptz updated_at
+    }
+
+    quote_item {
+        bigint id PK
+        bigint garage_id FK
+        bigint quote_id FK
+        bigint service_id FK
+        varchar description
+        integer quantity_hundredths
+        varchar unit
+        bigint unit_price_cents
+        integer vat_rate_bp
+        integer sort_order
+    }
+
+    job {
+        bigint id PK
+        bigint garage_id FK
+        bigint customer_id FK
+        bigint vehicle_id FK
+        bigint request_id FK
+        bigint quote_id FK
+        jsonb customer_snapshot_json
+        jsonb vehicle_snapshot_json
+        varchar job_number
+        varchar idempotency_key
+        varchar creation_fingerprint
+        varchar source
+        varchar stage
+        varchar hold_reason
+        date scheduled_date
+        varchar scheduled_bucket
+        integer estimated_minutes
+        integer odometer_value
+        varchar odometer_unit
+        varchar currency
+        bigint final_price_cents
+        text customer_note
+        text internal_note
+        varchar cancellation_reason
+        timestamptz created_at
+        timestamptz updated_at
+    }
+
+    job_item {
+        bigint id PK
+        bigint garage_id FK
+        bigint job_id FK
+        bigint service_id FK
+        bigint quote_item_id FK
+        varchar description
+        varchar item_type
+        integer quantity_hundredths
+        varchar unit
+        bigint unit_price_cents
+        integer vat_rate_bp
+        varchar status
+        text note
+        integer sort_order
+        timestamptz created_at
+        timestamptz updated_at
+    }
+
+    job_status_change {
+        bigint id PK
+        bigint garage_id FK
+        bigint job_id FK
+        varchar from_stage
+        varchar to_stage
+        varchar changed_by
+        text note
+        timestamptz changed_at
+    }
+
+```
