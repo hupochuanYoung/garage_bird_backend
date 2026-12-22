@@ -38,10 +38,13 @@ public interface QuoteRepository extends TenantRepository<QuoteEntity> {
    * Apply expiry before pagination without mutating quotes on reads.
    */
   @Query("select q from QuoteEntity q where q.garageId = :garageId"
+    + " and (cast(:createdFrom as Instant) is null or q.createdAt >= :createdFrom)"
+    + " and (cast(:createdBefore as Instant) is null or q.createdAt < :createdBefore)"
     + " and (cast(:requestId as long) is null or q.requestId = :requestId)"
     + " and (:status is null or q.status = :status and (q.status <> :published or q.validUntil > :now)"
     + " or :status = :expired and q.status = :published and q.validUntil <= :now)"
     + " order by q.id desc")
   Page<QuoteEntity> filter(@Param("garageId") Long garageId, @Param("requestId") Long requestId, @Param("status") QuoteStatus status,
-                           @Param("published") QuoteStatus published, @Param("expired") QuoteStatus expired, @Param("now") Instant now, Pageable pageable);
+                           @Param("published") QuoteStatus published, @Param("expired") QuoteStatus expired, @Param("now") Instant now,
+      @Param("createdFrom") Instant createdFrom, @Param("createdBefore") Instant createdBefore, Pageable pageable);
 }

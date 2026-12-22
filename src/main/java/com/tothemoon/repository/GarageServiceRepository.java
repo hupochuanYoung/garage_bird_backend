@@ -9,6 +9,8 @@ import java.util.List;
 
 public interface GarageServiceRepository extends TenantRepository<GarageServiceEntity> {
 
+  List<GarageServiceEntity> findByGarageIdAndIdIn(Long garageId, List<Long> ids);
+
   List<GarageServiceEntity> findByGarageIdAndActiveTrueAndVisibleOnlineTrueOrderBySortOrderAscIdAsc(Long garageId);
 
   /**

@@ -11,6 +11,7 @@ import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
+import java.time.Instant;
 import java.util.Optional;
 
 public interface RequestRepository extends TenantRepository<RequestEntity> {
@@ -29,6 +30,8 @@ public interface RequestRepository extends TenantRepository<RequestEntity> {
    * @param pattern         lower-case LIKE pattern such as {@code %abc%}
    */
   @Query("select r from RequestEntity r where r.garageId = :garageId"
+    + " and (cast(:createdFrom as Instant) is null or r.createdAt >= :createdFrom)"
+    + " and (cast(:createdBefore as Instant) is null or r.createdAt < :createdBefore)"
     + " and (:type is null or r.type = :type)"
     + " and (:status is null or r.status = :status)"
     + " and (cast(:awaitingBooking as boolean) is null or :awaitingBooking = case when exists (select q.id from QuoteEntity q where q.garageId = r.garageId and q.requestId = r.id and q.status = :accepted)"
@@ -39,5 +42,6 @@ public interface RequestRepository extends TenantRepository<RequestEntity> {
     + " order by r.createdAt desc, r.id desc")
   Page<RequestEntity> filter(@Param("garageId") Long garageId, @Param("type") RequestType type, @Param("status") RequestStatus status,
                              @Param("awaitingBooking") Boolean awaitingBooking, @Param("accepted") QuoteStatus accepted,
-                             @Param("pattern") String pattern, Pageable pageable);
+                             @Param("pattern") String pattern,
+      @Param("createdFrom") Instant createdFrom, @Param("createdBefore") Instant createdBefore, Pageable pageable);
 }

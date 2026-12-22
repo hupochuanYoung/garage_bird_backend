@@ -1,5 +1,6 @@
 package com.tothemoon.controller;
 
+import java.time.Instant;
 import com.tothemoon.access.*;
 import com.tothemoon.dto.common.PageDTO;
 import com.tothemoon.dto.request.RequestDTO;
@@ -23,8 +24,10 @@ public class RequestController {
 
   @GetMapping("")
   @RequireStaff
-  public PageDTO<RequestDTO> list(@PathVariable long garageId, @RequestParam(required = false) String search, @RequestParam(required = false) RequestType type, @RequestParam(required = false) RequestStatus status, @RequestParam(required = false) String displayStatus, @RequestParam(defaultValue = "0") int page, @RequestParam(defaultValue = "20") int size) {
-    return service.requests(garageId, search, type, status, displayStatus, page, size);
+  public PageDTO<RequestDTO> list(@PathVariable long garageId, @RequestParam(required = false) String search, @RequestParam(required = false) RequestType type, @RequestParam(required = false) RequestStatus status, @RequestParam(required = false) String displayStatus,
+      @RequestParam(required = false) Instant createdFrom, @RequestParam(required = false) Instant createdBefore,
+      @RequestParam(defaultValue = "0") int page, @RequestParam(defaultValue = "20") int size) {
+    return service.requests(garageId, search, type, status, displayStatus, createdFrom, createdBefore, page, size);
   }
 
   @GetMapping("/{id}")

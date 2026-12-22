@@ -61,6 +61,9 @@ public class GarageEntity {
   @Column(name = "currency", nullable = false, length = 3)
   private String currency = "EUR";
 
+  @Column(name = "labour_rate_cents")
+  private Long labourRateCents;
+
   @Column(name = "max_daily_capacity", nullable = false)
   private Integer maxDailyCapacity = 6;
 

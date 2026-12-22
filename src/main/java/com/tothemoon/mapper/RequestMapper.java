@@ -10,6 +10,7 @@ import com.tothemoon.util.TextUtils;
 import org.springframework.stereotype.Component;
 
 import java.util.List;
+import java.util.Map;
 
 @Component
 public class RequestMapper {
@@ -19,8 +20,8 @@ public class RequestMapper {
     this.snapshots = snapshots;
   }
 
-  public RequestItemDTO toItemDto(RequestItemEntity i) {
-    return new RequestItemDTO(i.getServiceId(), i.getDescription(), i.getNote(), i.getQuantityHundredths());
+  public RequestItemDTO toItemDto(RequestItemEntity i, Integer rate) {
+    return new RequestItemDTO(i.getServiceId(), i.getDescription(), i.getNote(), i.getQuantityHundredths(), rate);
   }
 
   public RequestItemEntity fromItemInput(
@@ -37,8 +38,8 @@ public class RequestMapper {
     return i;
   }
 
-  public RequestDTO toDto(RequestEntity r, List<RequestItemEntity> items, QuoteEntity latest, boolean acceptedWithoutJob, boolean detail) {
+  public RequestDTO toDto(RequestEntity r, List<RequestItemEntity> items, Map<Long, Integer> rates, QuoteEntity latest, boolean acceptedWithoutJob, boolean detail) {
     String displayStatus = r.getStatus() == RequestStatus.AWAITING_CUSTOMER && acceptedWithoutJob ? "AWAITING_BOOKING" : r.getStatus().name();
-    return new RequestDTO(r.getId(), r.getCustomerId(), r.getVehicleId(), latest == null ? null : latest.getId(), latest == null ? null : latest.getTotalCents(), r.getRequestNumber(), displayStatus, r.getCustomerNote(), detail ? r.getInternalNote() : null, r.getType(), r.getStatus(), r.getSource(), r.getContactChannel(), snapshots.toCustomerDto(r.getCustomerSnapshotJson()), snapshots.toVehicleDto(r.getVehicleSnapshotJson()), detail ? items.stream().map(this::toItemDto).toList() : null, r.getPreferredDate(), r.getPreferredBucket(), latest == null ? null : latest.effectiveStatus(), latest == null ? null : latest.getValidUntil(), r.getCreatedAt(), r.getClosedReason());
+    return new RequestDTO(r.getId(), r.getCustomerId(), r.getVehicleId(), latest == null ? null : latest.getId(), latest == null ? null : latest.getTotalCents(), r.getRequestNumber(), displayStatus, r.getCustomerNote(), detail ? r.getInternalNote() : null, r.getType(), r.getStatus(), r.getSource(), r.getContactChannel(), snapshots.toCustomerDto(r.getCustomerSnapshotJson()), snapshots.toVehicleDto(r.getVehicleSnapshotJson()), detail ? items.stream().map(i -> toItemDto(i, i.getServiceId() == null ? null : rates.get(i.getServiceId()))).toList() : null, r.getPreferredDate(), r.getPreferredBucket(), latest == null ? null : latest.effectiveStatus(), latest == null ? null : latest.getValidUntil(), r.getCreatedAt(), r.getClosedReason());
   }
 }

@@ -1,6 +1,7 @@
 package com.tothemoon.dto.job;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
+import com.tothemoon.dto.common.PricingDTO;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import com.tothemoon.dto.common.ContactDTO;
 import com.tothemoon.dto.common.VehicleIdentityDTO;
@@ -20,9 +21,8 @@ public record JobDTO(
   @JsonProperty(access = JsonProperty.Access.READ_ONLY) Long quoteId,
   @JsonProperty(access = JsonProperty.Access.READ_ONLY) Long customerId,
   @JsonProperty(access = JsonProperty.Access.READ_ONLY) Long vehicleId,
-  @JsonProperty(access = JsonProperty.Access.READ_ONLY) Long estimatedTotalCents,
+  @JsonProperty(access = JsonProperty.Access.READ_ONLY) PricingDTO pricing,
   @JsonProperty(access = JsonProperty.Access.READ_ONLY) Long finalPriceCents,
-  @JsonProperty(access = JsonProperty.Access.READ_ONLY) Long pricedItemsTotalCents,
   @JsonProperty(access = JsonProperty.Access.READ_ONLY) String jobNumber,
   @JsonProperty(access = JsonProperty.Access.READ_ONLY) String serviceSummary,
   @JsonProperty(access = JsonProperty.Access.READ_ONLY) String currency,
@@ -38,7 +38,6 @@ public record JobDTO(
   @JsonProperty(access = JsonProperty.Access.READ_ONLY) @PositiveOrZero Integer odometerValue,
   @JsonProperty(access = JsonProperty.Access.READ_ONLY) OdometerUnit odometerUnit,
   @JsonProperty(access = JsonProperty.Access.READ_ONLY) HoldReason holdReason,
-  @JsonProperty(access = JsonProperty.Access.READ_ONLY) boolean priceIncomplete,
   @JsonProperty(access = JsonProperty.Access.READ_ONLY) @Valid List<JobItemDTO> items,
   @JsonProperty(access = JsonProperty.Access.READ_ONLY) @Valid List<JobStatusChangeDTO> timeline
 ) {
@@ -52,6 +51,7 @@ public record JobDTO(
     Long serviceId,
     @PositiveOrZero Long unitPriceCents,
     @JsonProperty(access = JsonProperty.Access.READ_ONLY) Long lineTotalCents,
+    @JsonProperty(access = JsonProperty.Access.READ_ONLY) Long lineVatCents,
     String description,
     String note,
     JobItemType itemType,

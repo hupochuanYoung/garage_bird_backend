@@ -16,6 +16,19 @@ import java.util.Optional;
 
 public interface JobRepository extends TenantRepository<JobEntity> {
 
+  List<JobEntity> findByGarageIdAndScheduledDateAndStageInOrderByIdDesc(
+    Long garageId, LocalDate date, Collection<JobStage> stages);
+
+  interface DayCount {
+    LocalDate getBoardDate();
+    long getTotal();
+  }
+
+  @Query("select j.scheduledDate as boardDate, count(j) as total from JobEntity j where j.garageId = :garageId"
+    + " and j.scheduledDate between :start and :endDate and j.stage in :stages group by j.scheduledDate")
+  List<DayCount> boardCounts(@Param("garageId") Long garageId, @Param("start") LocalDate start,
+                             @Param("endDate") LocalDate endDate, @Param("stages") Collection<JobStage> stages);
+
   Optional<JobEntity> findByGarageIdAndRequestId(Long garageId, Long requestId);
 
   @Query("select j.requestId from JobEntity j where j.garageId = :garageId and j.requestId in :ids")

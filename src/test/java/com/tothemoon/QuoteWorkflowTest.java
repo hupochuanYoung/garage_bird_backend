@@ -21,10 +21,30 @@ public class QuoteWorkflowTest extends TestCase {
   private final List<QuoteItemEntity> lines = new ArrayList<>();
   private RequestQuoteService service;
   private QuoteDTO edit;
+  private final Instant from = Instant.parse("2026-03-29T00:00:00Z");
+  private final Instant before = Instant.parse("2026-03-29T23:00:00Z");
+
+  public void testCreationWindowBeforePagination() {
+    service.requests(1, null, null, null, null, from, before, 0, 15);
+    service.quotes(1, null, null, from, before, 0, 15);
+    try {
+      service.requests(1, null, null, null, null, before, from, 0, 15);
+      fail("Reversed range");
+    } catch (ResponseStatusException e) { assertEquals(400, e.getStatusCode().value()); }
+    try {
+      service.quotes(1, null, null, from, from, 0, 15);
+      fail("Empty range");
+    } catch (ResponseStatusException e) { assertEquals(400, e.getStatusCode().value()); }
+  }
 
   private <T> T repository(Class<T> type) {
     return type.cast(Proxy.newProxyInstance(type.getClassLoader(), new Class<?>[]{type},
       (proxy, method, args) -> switch (method.getName()) {
+        case "filter" -> {
+          assertEquals(from, args[args.length - 3]);
+          assertEquals(before, args[args.length - 2]);
+          yield org.springframework.data.domain.Page.empty((org.springframework.data.domain.Pageable) args[args.length - 1]);
+        }
         case "lockOrThrow" -> new GarageEntity();
         case "getOrThrow" -> type == RequestRepository.class ? request : quote;
         case "findByGarageIdAndRequestId" -> Optional.of(quote);
@@ -76,12 +96,36 @@ public class QuoteWorkflowTest extends TestCase {
     assertEquals(QuoteStatus.ACCEPTED, service.action(1, 3, accept, "staff").status());
   }
 
+  public void testServerOwnsPricingAndStoredSnapshot() throws Exception {
+    var json = new ObjectMapper().findAndRegisterModules();
+    var input = json.readValue("""
+      {"pricing":{"totalCents":1},"items":[
+        {"description":"Service","unit":"JOB","quantityHundredths":100,"unitPriceCents":12300,
+         "vatRateBp":2300,"lineTotalCents":1,"lineVatCents":1},
+        {"description":"Part","unit":"ITEM","quantityHundredths":100,"unitPriceCents":11350,"vatRateBp":1350}
+      ]}
+      """, QuoteDTO.class);
+    assertNull(input.pricing());
+    assertNull(input.items().get(0).lineVatCents());
+    var saved = service.updateQuote(1, 3, input, false);
+    assertEquals(Long.valueOf(23650), quote.getTotalCents());
+    assertEquals(Long.valueOf(3650), saved.pricing().vatTotalCents());
+    assertEquals(2, saved.pricing().vatBreakdown().size());
+    var dto = json.valueToTree(saved);
+    assertEquals(23650L, dto.at("/pricing/totalCents").asLong());
+    assertFalse(dto.has("totalCents"));
+    assertEquals(1350L, dto.at("/items/1/lineVatCents").asLong());
+    assertEquals(saved.pricing(), service.quote(1, 3).pricing());
+  }
+
   public void testRepriceAndPublish() {
     var result = service.updateQuote(1, 3, edit, true);
     assertEquals("Q-3", result.quoteNumber());
     assertEquals(1, result.items().size());
-    assertEquals(12300L, result.totalCents().longValue());
-    assertEquals(2300L, result.vatTotalCents().longValue());
+    assertEquals(12300L, result.pricing().totalCents().longValue());
+    assertEquals(2300L, result.pricing().vatTotalCents().longValue());
+    assertEquals(Long.valueOf(2300), result.items().get(0).lineVatCents());
+    assertEquals(2300, result.pricing().vatBreakdown().get(0).vatRateBp());
     assertNotNull(result.shareUrl());
     assertFalse("old".equals(quote.getPublicTokenHash()));
     assertEquals(QuoteStatus.PUBLISHED, result.status());

@@ -42,7 +42,8 @@ public record RequestDTO(
     Long serviceId,
     String description,
     String note,
-    @Positive Integer quantityHundredths
+    @Positive Integer quantityHundredths,
+    @JsonProperty(access = JsonProperty.Access.READ_ONLY) Integer defaultVatRateBp
   ) {
   }
 }

@@ -3,11 +3,14 @@ package com.tothemoon.mapper;
 import com.tothemoon.dto.job.JobDTO;
 import com.tothemoon.dto.job.JobDTO.JobItemDTO;
 import com.tothemoon.dto.job.JobDTO.JobStatusChangeDTO;
+import com.tothemoon.entity.GarageServiceEntity;
 import com.tothemoon.entity.JobEntity;
 import com.tothemoon.entity.JobItemEntity;
 import com.tothemoon.entity.JobStatusChangeEntity;
 import com.tothemoon.enums.JobItemStatus;
-import com.tothemoon.util.PricingCalculator;
+import com.tothemoon.util.PricingCalculator.LineAmounts;
+import com.tothemoon.util.PricingCalculator.Summary;
+import java.util.stream.IntStream;
 import com.tothemoon.util.TextUtils;
 import org.springframework.stereotype.Component;
 
@@ -22,8 +25,8 @@ public class JobMapper {
     this.snapshots = snapshots;
   }
 
-  public JobItemDTO toItemDto(JobItemEntity i) {
-    return new JobItemDTO(i.getId(), i.getServiceId(), i.getUnitPriceCents(), i.getUnitPriceCents() == null ? null : PricingCalculator.grossCents(i.getUnitPriceCents(), i.getQuantityHundredths()), i.getDescription(), i.getNote(), i.getItemType(), i.getQuantityHundredths(), i.getVatRateBp(), i.getUnit(), i.getStatus(), null);
+  public JobItemDTO toItemDto(JobItemEntity i, LineAmounts amounts) {
+    return new JobItemDTO(i.getId(), i.getServiceId(), i.getUnitPriceCents(), amounts.grossCents(), amounts.vatCents(), i.getDescription(), i.getNote(), i.getItemType(), i.getQuantityHundredths(), i.getVatRateBp(), i.getUnit(), i.getStatus(), null);
   }
 
   public JobStatusChangeDTO toStatusChangeDto(JobStatusChangeEntity c) {
@@ -53,21 +56,19 @@ public class JobMapper {
     i.setNote(TextUtils.trimToNull(in.note()));
   }
 
-  public JobDTO toDto(JobEntity j, List<JobItemEntity> items, List<JobStatusChangeEntity> timeline, boolean detail) {
-    List<JobItemEntity> live = items.stream().filter(i -> i.getStatus() != JobItemStatus.CANCELLED).toList();
-    boolean incomplete = live.stream().anyMatch(i -> i.getUnitPriceCents() == null || i.getVatRateBp() == null);
-    long priced = pricedTotal(live);
-    return new JobDTO(j.getId(), j.getRequestId(), j.getQuoteId(), j.getCustomerId(), j.getVehicleId(), incomplete || live.isEmpty() ? null : priced, j.getFinalPriceCents(), priced, j.getJobNumber(), serviceSummary(live), j.getCurrency(), j.getCustomerNote(), detail ? j.getInternalNote() : null, j.getCancellationReason(), snapshots.toCustomerDto(j.getCustomerSnapshotJson()), snapshots.toVehicleDto(j.getVehicleSnapshotJson()), j.getStage(), j.getScheduledDate(), j.getScheduledBucket(), j.getEstimatedMinutes(), j.getOdometerValue(), j.getOdometerUnit(), j.getHoldReason(), incomplete, detail ? items.stream().map(this::toItemDto).toList() : null, detail ? timeline.stream().map(this::toStatusChangeDto).toList() : null);
+  /** Snapshot catalogue values once. A starting price is not a confirmed charge. */
+  public void applyServiceDefaults(JobItemEntity item, GarageServiceEntity service, Long price) {
+    if (TextUtils.trimToNull(item.getDescription()) == null) item.setDescription(service.getName());
+    item.setUnit(service.getUnit());
+    if (item.getVatRateBp() == null) item.setVatRateBp(service.getDefaultVatRateBp());
+    if (item.getUnitPriceCents() == null) item.setUnitPriceCents(price);
   }
 
-  /**
-   * Sum of priced, non-cancelled items; only meaningful as a complete total when none are unpriced.
-   */
-  public long pricedTotal(List<JobItemEntity> items) {
-    return items.stream()
-      .filter(i -> i.getStatus() != JobItemStatus.CANCELLED && i.getUnitPriceCents() != null)
-      .mapToLong(i -> PricingCalculator.grossCents(i.getUnitPriceCents(), i.getQuantityHundredths()))
-      .sum();
+  public JobDTO toDto(JobEntity j, List<JobItemEntity> items, List<JobStatusChangeEntity> timeline, boolean detail, Summary pricing) {
+    List<JobItemEntity> live = items.stream().filter(i -> i.getStatus() != JobItemStatus.CANCELLED).toList();
+    var lines = detail ? IntStream.range(0, items.size())
+      .mapToObj(index -> toItemDto(items.get(index), pricing.lines().get(index))).toList() : null;
+    return new JobDTO(j.getId(), j.getRequestId(), j.getQuoteId(), j.getCustomerId(), j.getVehicleId(), PricingMapper.job(pricing, detail), j.getFinalPriceCents(), j.getJobNumber(), serviceSummary(live), j.getCurrency(), j.getCustomerNote(), detail ? j.getInternalNote() : null, j.getCancellationReason(), snapshots.toCustomerDto(j.getCustomerSnapshotJson()), snapshots.toVehicleDto(j.getVehicleSnapshotJson()), j.getStage(), j.getScheduledDate(), j.getScheduledBucket(), j.getEstimatedMinutes(), j.getOdometerValue(), j.getOdometerUnit(), j.getHoldReason(), lines, detail ? timeline.stream().map(this::toStatusChangeDto).toList() : null);
   }
 
   private String serviceSummary(List<JobItemEntity> live) {

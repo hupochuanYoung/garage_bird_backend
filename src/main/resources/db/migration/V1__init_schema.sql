@@ -26,6 +26,7 @@ CREATE TABLE garage (
   longitude numeric(9,6),
   timezone varchar(64) NOT NULL DEFAULT 'Europe/Dublin',
   currency varchar(3) NOT NULL DEFAULT 'EUR',
+  labour_rate_cents bigint CONSTRAINT ck_garage_labour_rate_nonneg CHECK (labour_rate_cents >= 0),
   max_daily_capacity integer NOT NULL DEFAULT 6,
   lead_time_hours integer NOT NULL DEFAULT 2,
   is_active boolean NOT NULL DEFAULT true,

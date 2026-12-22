@@ -1,6 +1,7 @@
 package com.tothemoon.dto.portal;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
+import com.tothemoon.dto.common.PricingDTO;
 import com.tothemoon.enums.ItemUnit;
 import com.tothemoon.enums.QuoteStatus;
 import jakarta.validation.Valid;
@@ -16,9 +17,7 @@ public record PublicQuoteDTO(
   String customerNote,
   QuoteStatus status,
   @Valid List<PublicQuoteItemDTO> items,
-  Long subtotalCents,
-  Long vatTotalCents,
-  Long totalCents,
+  PricingDTO pricing,
   Instant validUntil
 ) {
   public record PublicQuoteItemDTO(
@@ -26,7 +25,9 @@ public record PublicQuoteDTO(
     Integer quantityHundredths,
     ItemUnit unit,
     Long unitPriceCents,
-    Long lineTotalCents
+    Long lineTotalCents,
+    Integer vatRateBp,
+    Long lineVatCents
   ) {
   }
 }

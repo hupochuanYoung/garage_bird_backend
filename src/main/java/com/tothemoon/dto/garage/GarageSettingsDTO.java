@@ -25,6 +25,7 @@ public record GarageSettingsDTO(
   String eircode,
   String timezone,
   String currency,
+  @PositiveOrZero Long labourRateCents,
   BigDecimal latitude,
   BigDecimal longitude,
   @PositiveOrZero Integer maxDailyCapacity,

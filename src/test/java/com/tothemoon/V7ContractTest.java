@@ -11,8 +11,8 @@ import java.util.*;
 public class V7ContractTest extends TestCase {
  public void testPricingRounding(){
   assertEquals(7000L,PricingCalculator.grossCents(3500,200));
-  var p=PricingCalculator.line(10000,150,2300);
-  assertEquals(15000L,p.grossCents());assertEquals(p.grossCents(),p.netCents()+p.vatCents());
+  var p=PricingCalculator.line(10000L,150,2300);
+  assertEquals(15000L,p.grossCents().longValue());assertEquals(p.grossCents().longValue(),p.netCents()+p.vatCents());
  }
  public void testStageMachine(){
   assertTrue(JobService.permitted(JobStage.BOOKED,JobStage.CHECKED_IN));

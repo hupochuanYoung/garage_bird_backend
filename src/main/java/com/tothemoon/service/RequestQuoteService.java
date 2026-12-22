@@ -106,14 +106,23 @@ public class RequestQuoteService {
   private RequestDTO requestDto(RequestEntity r, boolean detail) {
     var latest = qr.findByGarageIdAndRequestId(r.getGarageId(), r.getId()).orElse(null);
     boolean accepted = latest != null && latest.getStatus() == QuoteStatus.ACCEPTED;
-    return rm.toDto(r, detail ? requestItems(r.getGarageId(), r.getId()) : List.of(), latest, accepted && !hasJob(r.getGarageId(), r.getId()), detail);
+    List<RequestItemEntity> items = detail ? requestItems(r.getGarageId(), r.getId()) : List.of();
+    var ids = items.stream().map(RequestItemEntity::getServiceId).filter(Objects::nonNull).distinct().toList();
+    var rates = new HashMap<Long, Integer>();
+    if (!ids.isEmpty()) {
+      for (var entry : catalog.findByGarageIdAndIdIn(r.getGarageId(), ids)) {
+        rates.put(entry.getId(), entry.getDefaultVatRateBp());
+      }
+    }
+    return rm.toDto(r, items, rates, latest, accepted && !hasJob(r.getGarageId(), r.getId()), detail);
   }
 
   public RequestDTO getRequest(long g, long id) {
     return requestDto(requestRepo.getOrThrow(g, id), true);
   }
 
-  public PageDTO<RequestDTO> requests(long g, String search, RequestType type, RequestStatus status, String display, int p, int size) {
+  public PageDTO<RequestDTO> requests(long g, String search, RequestType type, RequestStatus status, String display, Instant createdFrom, Instant createdBefore, int p, int size) {
+    require(createdFrom == null || createdBefore == null || createdFrom.isBefore(createdBefore), "Invalid creation interval");
     Pageable page = pageable(p, size);
     boolean awaitingBooking = "AWAITING_BOOKING".equals(display);
     // displayStatus narrows the status filter; contradicting filters match nothing.
@@ -128,7 +137,7 @@ public class RequestQuoteService {
     if (shown != null && status != null && shown != status) return toPage(Page.<RequestEntity>empty(page), r -> requestDto(r, false));
     RequestStatus effective = shown != null ? shown : status;
     Boolean bookingFilter = shown == RequestStatus.AWAITING_CUSTOMER ? awaitingBooking : null;
-    var rows = requestRepo.filter(g, type, effective, bookingFilter, QuoteStatus.ACCEPTED, TextUtils.likePattern(search), page);
+    var rows = requestRepo.filter(g, type, effective, bookingFilter, QuoteStatus.ACCEPTED, TextUtils.likePattern(search), createdFrom, createdBefore, page);
     if (rows.isEmpty()) return toPage(rows, r -> requestDto(r, false));
     var ids = rows.getContent().stream().map(RequestEntity::getId).toList();
     var latest = new HashMap<Long, QuoteEntity>();
@@ -138,7 +147,7 @@ public class RequestQuoteService {
       if (quote.getStatus() == QuoteStatus.ACCEPTED) accepted.add(quote.getRequestId());
     }
     accepted.removeAll(jobRepo.convertedRequestIds(g, ids));
-    return toPage(rows, r -> rm.toDto(r, List.of(), latest.get(r.getId()), accepted.contains(r.getId()), false));
+    return toPage(rows, r -> rm.toDto(r, List.of(), Map.of(), latest.get(r.getId()), accepted.contains(r.getId()), false));
   }
 
   public RequestDTO submit(long g, RequestDTO in, RequestSource source, boolean publicView) {
@@ -204,38 +213,38 @@ public class RequestQuoteService {
   }
 
   private QuoteDTO quoteDto(QuoteEntity q, boolean detail, String url) {
-    return qm.toDto(q, detail ? quoteItems(q.getGarageId(), q.getId()) : List.of(), detail, url);
+    if (!detail) return qm.toDto(q, List.of(), null, url);
+    var lines = quoteItems(q.getGarageId(), q.getId());
+    return qm.toDto(q, lines, price(lines), url);
   }
 
-  public PageDTO<QuoteDTO> quotes(long g, Long requestId, QuoteStatus status, int p, int size) {
+  private PricingCalculator.Summary price(List<QuoteItemEntity> lines) {
+    return PricingCalculator.calculate(lines.stream().map(i -> new PricingCalculator.Input(
+      i.getUnitPriceCents(), i.getQuantityHundredths(), i.getVatRateBp(), false)).toList());
+  }
+
+  public PageDTO<QuoteDTO> quotes(long g, Long requestId, QuoteStatus status, Instant createdFrom, Instant createdBefore, int p, int size) {
+    require(createdFrom == null || createdBefore == null || createdFrom.isBefore(createdBefore), "Invalid creation interval");
     Instant now = Instant.now();
-    return toPage(qr.filter(g, requestId, status, QuoteStatus.PUBLISHED, QuoteStatus.EXPIRED, now, pageable(p, size)), q -> quoteDto(q, false, null));
+    return toPage(qr.filter(g, requestId, status, QuoteStatus.PUBLISHED, QuoteStatus.EXPIRED, now, createdFrom, createdBefore, pageable(p, size)), q -> quoteDto(q, false, null));
   }
 
   public QuoteDTO quote(long g, long id) {
     return quoteDto(qr.getOrThrow(g, id), true, null);
   }
 
-  private void setItems(QuoteEntity q, QuoteDTO in) {
+  private List<QuoteItemEntity> setItems(QuoteEntity q, QuoteDTO in) {
     require(in.items() != null && !in.items().isEmpty(), "Quote items required");
     quoteItemRepo.deleteAllAndFlush(quoteItems(q.getGarageId(), q.getId()));
-    long gross = 0, net = 0, vat = 0;
+    var lines = new ArrayList<QuoteItemEntity>();
     int order = 0;
     for (var i : in.items()) {
       if (i.serviceId() != null) catalog.getOrThrow(q.getGarageId(), i.serviceId());
       var x = qm.fromItemInput(q.getGarageId(), q.getId(), i, order++);
       require(x.getDescription() != null, "Description required");
-      var a = PricingCalculator.line(i.unitPriceCents(), i.quantityHundredths(), i.vatRateBp());
-      gross = Math.addExact(gross, a.grossCents());
-      net = Math.addExact(net, a.netCents());
-      vat = Math.addExact(vat, a.vatCents());
-      quoteItemRepo.saveAndFlush(x);
+      lines.add(quoteItemRepo.saveAndFlush(x));
     }
-    q.setSubtotalCents(net);
-    q.setVatTotalCents(vat);
-    q.setTotalCents(gross);
-    q.setCustomerNote(in.customerNote());
-    q.setValidUntil(in.validUntil());
+    return lines;
   }
 
   public QuoteDTO createQuote(long g, long requestId, QuoteDTO in, boolean publish) {
@@ -263,9 +272,16 @@ public class RequestQuoteService {
   }
 
   private QuoteDTO saveQuote(RequestEntity r, QuoteEntity q, QuoteDTO in, boolean publish) {
-    setItems(q, in);
+    var lines = setItems(q, in);
+    var pricing = price(lines);
+    require(!pricing.priceIncomplete(), "Quote items require a price and VAT rate");
+    q.setSubtotalCents(pricing.subtotalCents());
+    q.setVatTotalCents(pricing.vatTotalCents());
+    q.setTotalCents(pricing.totalCents());
+    q.setCustomerNote(in.customerNote());
+    q.setValidUntil(in.validUntil());
     if (!publish) r.setStatus(RequestStatus.PENDING);
-    return quoteDto(q, true, publish ? publishQuote(r, q) : null);
+    return qm.toDto(q, lines, pricing, publish ? publishQuote(r, q) : null);
   }
 
   private String publishQuote(RequestEntity r, QuoteEntity q) {
@@ -339,6 +355,7 @@ public class RequestQuoteService {
     var r = requestRepo.getOrThrow(garage.getId(), q.getRequestId());
     var v = r.getVehicleSnapshotJson();
     String display = String.join(" ", List.of(Objects.toString(v.get("make"), ""), Objects.toString(v.get("model"), ""), Objects.toString(v.get("year"), ""))).trim();
-    return qm.toPublic(q, display, quoteItems(garage.getId(), q.getId()));
+    var lines = quoteItems(garage.getId(), q.getId());
+    return qm.toPublic(q, display, lines, price(lines));
   }
 }

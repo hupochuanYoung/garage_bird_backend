@@ -30,6 +30,13 @@ public class JobController {
     return service.jobs(garageId, date, from, to, stage, customerId, vehicleId, search, page, size);
   }
 
+  @GetMapping("/board")
+  @RequireStaff
+  public JobBoardDTO board(@PathVariable long garageId, @RequestParam LocalDate date,
+                           @RequestParam(required = false) LocalDate timelineCenter) {
+    return service.board(garageId, date, timelineCenter == null ? date : timelineCenter);
+  }
+
   @GetMapping("/{id}")
   @RequireStaff
   public JobDTO get(@PathVariable long garageId, @PathVariable long id) {

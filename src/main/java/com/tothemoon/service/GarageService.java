@@ -94,6 +94,10 @@ public class GarageService {
       conflict(!jobRepo.existsByGarageId(g) && !quoteRepo.existsByGarageId(g) || e.getCurrency().equals(settings.currency()), "Existing prices");
       e.setCurrency(settings.currency());
     }
+    if (settings.labourRateCents() != null) {
+      require(settings.labourRateCents() >= 0, "Invalid labour rate");
+      e.setLabourRateCents(settings.labourRateCents());
+    }
     if (settings.maxDailyCapacity() != null) {
       require(settings.maxDailyCapacity() >= 0, "Invalid capacity");
       e.setMaxDailyCapacity(settings.maxDailyCapacity());

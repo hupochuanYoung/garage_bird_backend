@@ -1,6 +1,7 @@
 package com.tothemoon.dto.quote;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
+import com.tothemoon.dto.common.PricingDTO;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import com.tothemoon.enums.ContactChannel;
 import com.tothemoon.enums.ItemUnit;
@@ -17,9 +18,7 @@ import java.util.List;
 public record QuoteDTO(
   @JsonProperty(access = JsonProperty.Access.READ_ONLY) Long id,
   @JsonProperty(access = JsonProperty.Access.READ_ONLY) Long requestId,
-  @JsonProperty(access = JsonProperty.Access.READ_ONLY) Long subtotalCents,
-  @JsonProperty(access = JsonProperty.Access.READ_ONLY) Long vatTotalCents,
-  @JsonProperty(access = JsonProperty.Access.READ_ONLY) Long totalCents,
+  @JsonProperty(access = JsonProperty.Access.READ_ONLY) PricingDTO pricing,
   @JsonProperty(access = JsonProperty.Access.READ_ONLY) String quoteNumber,
   @JsonProperty(access = JsonProperty.Access.READ_ONLY) String currency,
   String customerNote,
@@ -30,6 +29,7 @@ public record QuoteDTO(
   @JsonProperty(access = JsonProperty.Access.READ_ONLY) QuoteStatus status,
   @NotNull @Valid List<@NotNull QuoteItemDTO> items,
   Instant validUntil,
+  @JsonProperty(access = JsonProperty.Access.READ_ONLY) Instant createdAt,
   @JsonProperty(access = JsonProperty.Access.READ_ONLY) Instant publishedAt,
   @JsonProperty(access = JsonProperty.Access.READ_ONLY) Instant acceptedAt,
   @JsonProperty(access = JsonProperty.Access.READ_ONLY) Instant declinedAt,
@@ -43,6 +43,7 @@ public record QuoteDTO(
     Long serviceId,
     @NotNull @PositiveOrZero Long unitPriceCents,
     @JsonProperty(access = JsonProperty.Access.READ_ONLY) Long lineTotalCents,
+    @JsonProperty(access = JsonProperty.Access.READ_ONLY) Long lineVatCents,
     @NotNull String description,
     @NotNull @Positive Integer quantityHundredths,
     @NotNull @PositiveOrZero Integer vatRateBp,

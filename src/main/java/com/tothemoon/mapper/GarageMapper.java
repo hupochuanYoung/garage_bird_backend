@@ -23,7 +23,7 @@ public class GarageMapper {
   }
 
   public GarageSettingsDTO toDto(GarageEntity g, List<GarageBusinessHoursEntity> hours, List<GarageClosureEntity> closures) {
-    return new GarageSettingsDTO(g.getId(), g.getName(), g.getPhone(), g.getEmail(), g.getAddressLine1(), g.getAddressLine2(), g.getCity(), g.getCounty(), g.getEircode(), g.getTimezone(), g.getCurrency(), g.getLatitude(), g.getLongitude(), g.getMaxDailyCapacity(), g.getLeadTimeHours(), g.getActive(), hours.stream().map(this::toHoursDto).toList(), closures.stream().map(this::toClosureDto).toList());
+    return new GarageSettingsDTO(g.getId(), g.getName(), g.getPhone(), g.getEmail(), g.getAddressLine1(), g.getAddressLine2(), g.getCity(), g.getCounty(), g.getEircode(), g.getTimezone(), g.getCurrency(), g.getLabourRateCents(), g.getLatitude(), g.getLongitude(), g.getMaxDailyCapacity(), g.getLeadTimeHours(), g.getActive(), hours.stream().map(this::toHoursDto).toList(), closures.stream().map(this::toClosureDto).toList());
   }
 
   public PublicGarageDTO toPublic(GarageEntity g, List<GarageBusinessHoursEntity> hours, List<PublicServiceDTO> services) {

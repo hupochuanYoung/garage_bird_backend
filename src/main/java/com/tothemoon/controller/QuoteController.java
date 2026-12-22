@@ -1,5 +1,6 @@
 package com.tothemoon.controller;
 
+import java.time.Instant;
 import com.tothemoon.access.*;
 import com.tothemoon.dto.common.PageDTO;
 import com.tothemoon.dto.quote.QuoteActionDTO;
@@ -25,8 +26,10 @@ public class QuoteController {
 
   @GetMapping("/quotes")
   @RequireStaff
-  public PageDTO<QuoteDTO> list(@PathVariable long garageId, @RequestParam(required = false) Long requestId, @RequestParam(required = false) QuoteStatus status, @RequestParam(defaultValue = "0") int page, @RequestParam(defaultValue = "20") int size) {
-    return service.quotes(garageId, requestId, status, page, size);
+  public PageDTO<QuoteDTO> list(@PathVariable long garageId, @RequestParam(required = false) Long requestId, @RequestParam(required = false) QuoteStatus status,
+      @RequestParam(required = false) Instant createdFrom, @RequestParam(required = false) Instant createdBefore,
+      @RequestParam(defaultValue = "0") int page, @RequestParam(defaultValue = "20") int size) {
+    return service.quotes(garageId, requestId, status, createdFrom, createdBefore, page, size);
   }
 
   @GetMapping("/quotes/{id}")
