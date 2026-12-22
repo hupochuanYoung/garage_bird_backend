@@ -38,6 +38,13 @@ public interface JobRepository extends TenantRepository<JobEntity> {
 
   Optional<JobEntity> findByGarageIdAndQuoteId(Long garageId, Long quoteId);
 
+  // The caller holds the garage write lock. Ignore legacy J-UUIDs and include cancelled jobs.
+  @Query(value = """
+    SELECT COALESCE(MAX(CAST(SUBSTRING(job_number FROM 3) AS bigint)), 0)
+    FROM job WHERE garage_id = :garageId AND job_number ~ '^J-[0-9]+$'
+    """, nativeQuery = true)
+  long highestJobSequence(@Param("garageId") Long garageId);
+
   Optional<JobEntity> findByGarageIdAndJobNumber(Long garageId, String jobNumber);
 
   Optional<JobEntity> findByGarageIdAndIdempotencyKey(Long garageId, String idempotencyKey);
@@ -45,7 +52,7 @@ public interface JobRepository extends TenantRepository<JobEntity> {
   List<JobEntity> findByGarageIdAndStage(Long garageId, JobStage stage);
 
   /**
-   * Confirmed jobs on the day that consume capacity (excludes the given stages, e.g. CANCELLED/NO_SHOW).
+   * Confirmed jobs on the day that consume capacity (excludes the given stages, e.g. CANCELLED).
    */
   @Query("select count(j) from JobEntity j where j.garageId = :garageId and j.scheduledDate = :date and j.stage not in :excluded")
   long countCapacityUsed(@Param("garageId") Long garageId, @Param("date") LocalDate date, @Param("excluded") Collection<JobStage> excluded);

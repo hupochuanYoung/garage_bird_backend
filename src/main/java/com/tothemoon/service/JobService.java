@@ -5,6 +5,7 @@ import com.tothemoon.dto.common.PageDTO;
 import com.tothemoon.dto.dashboard.DashboardDTO;
 import com.tothemoon.dto.job.CreateJobDTO;
 import com.tothemoon.dto.job.JobDTO;
+import com.tothemoon.dto.job.JobDTO.JobItemDTO;
 import com.tothemoon.dto.job.JobBoardDTO;
 import com.tothemoon.dto.job.JobScheduleDTO;
 import com.tothemoon.dto.job.JobStageDTO;
@@ -18,6 +19,10 @@ import com.tothemoon.util.TextUtils;
 import com.tothemoon.util.PricingCalculator;
 import org.springframework.data.domain.Page;
 import org.springframework.stereotype.Service;
+import org.springframework.web.server.ResponseStatusException;
+
+import static org.springframework.http.HttpStatus.BAD_REQUEST;
+import static org.springframework.http.HttpStatus.CONFLICT;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Instant;
@@ -72,14 +77,6 @@ public class JobService {
     return Boolean.TRUE.equals(b);
   }
 
-  /**
-   * Board-style workflow: a job can move from any stage to any other stage, forwards, backwards or jumping.
-   * The per-target requirements (reason, priced items, capacity) are checked in {@link #stage}.
-   */
-  public static boolean permitted(JobStage from, JobStage to) {
-    return from != to;
-  }
-
   private List<JobItemEntity> items(long g, long id) {
     return jobItems.findByGarageIdAndJobIdOrderBySortOrderAscIdAsc(g, id);
   }
@@ -116,8 +113,7 @@ public class JobService {
 
   @Transactional(readOnly = true)
   public JobBoardDTO board(long g, LocalDate date, LocalDate center) {
-    var stages = EnumSet.of(JobStage.BOOKED, JobStage.CHECKED_IN, JobStage.IN_PROGRESS,
-      JobStage.ON_HOLD, JobStage.READY, JobStage.COLLECTED);
+    var stages = EnumSet.of(JobStage.BOOKED, JobStage.IN_PROGRESS, JobStage.READY, JobStage.COLLECTED);
     var rows = jobs.findByGarageIdAndScheduledDateAndStageInOrderByIdDesc(g, date, stages);
     var counts = new TreeMap<LocalDate, Long>();
     for (var count : jobs.boardCounts(g, center.minusDays(10), center.plusDays(10), stages)) {
@@ -126,11 +122,11 @@ public class JobService {
     var board = new JobBoardDTO(new ArrayList<>(), new ArrayList<>(), new ArrayList<>(), new ArrayList<>(), counts);
     for (var job : summaries(g, rows)) {
       switch (job.stage()) {
-        case BOOKED, CHECKED_IN -> board.booked().add(job);
-        case IN_PROGRESS, ON_HOLD -> board.inProgress().add(job);
+        case BOOKED -> board.booked().add(job);
+        case IN_PROGRESS -> board.inProgress().add(job);
         case READY -> board.ready().add(job);
         case COLLECTED -> board.collected().add(job);
-        case CANCELLED, NO_SHOW -> { }
+        case CANCELLED -> { }
       }
     }
     return board;
@@ -182,16 +178,20 @@ public class JobService {
     require(x.getVatRateBp() == null || x.getVatRateBp() >= 0, "Invalid VAT");
   }
 
-  private void mileage(JobEntity j, Integer value, OdometerUnit unit) {
-    require((value == null) == (unit == null), "Mileage and unit must be paired");
-    if (value == null) return;
-    require(value >= 0, "Invalid mileage");
-    VehicleEntity v = vehicles.getOrThrow(j.getGarageId(), j.getVehicleId());
-    conflict(v.getLastOdometerValue() == null || v.getLastOdometerUnit() == unit && value >= v.getLastOdometerValue(), "Mileage correction requires manual review");
-    j.setOdometerValue(value);
-    j.setOdometerUnit(unit);
-    v.setLastOdometerValue(value);
-    v.setLastOdometerUnit(unit);
+  private void recordOdometer(JobEntity job, Integer value, OdometerUnit unit) {
+    if (value == null && unit == null) return;
+    if (value == null || unit == null || value < 0) {
+      throw new ResponseStatusException(BAD_REQUEST, "Provide a non-negative odometer reading and its unit");
+    }
+    var vehicle = vehicles.getOrThrow(job.getGarageId(), job.getVehicleId());
+    var previous = vehicle.getLastOdometerValue();
+    if (previous != null && (vehicle.getLastOdometerUnit() != unit || value < previous)) {
+      throw new ResponseStatusException(CONFLICT, "Mileage correction requires manual review");
+    }
+    job.setOdometerValue(value);
+    job.setOdometerUnit(unit);
+    vehicle.setLastOdometerValue(value);
+    vehicle.setLastOdometerUnit(unit);
   }
 
   public Creation create(long g, CreateJobDTO in, String key, String actor, boolean overPermission) {
@@ -245,9 +245,9 @@ public class JobService {
     j.setQuoteId(q == null ? null : q.getId());
     j.setCustomerSnapshotJson(cm.toSnapshotJson(c, Instant.now()));
     j.setVehicleSnapshotJson(vm.toSnapshotJson(v, Instant.now()));
-    j.setJobNumber("J-" + UUID.randomUUID());
+    j.setJobNumber(String.format(Locale.ROOT, "J-%04d", jobs.highestJobSequence(g) + 1));
     j.setSource(requestEntity != null ? requestEntity.getSource() : booking ? RequestSource.PHONE : RequestSource.WALK_IN);
-    j.setStage(booking ? JobStage.BOOKED : JobStage.CHECKED_IN);
+    j.setStage(booking ? JobStage.BOOKED : JobStage.IN_PROGRESS);
     j.setScheduledDate(in.scheduledDate());
     j.setScheduledBucket(in.scheduledBucket());
     j.setEstimatedMinutes(in.estimatedMinutes());
@@ -297,13 +297,13 @@ public class JobService {
     } else {
       require(in.items() != null && !in.items().isEmpty(), "Job items required");
       for (var x : in.items()) {
-        require(x.id() == null && (x.operation() == null || x.operation() == JobItemOperation.ADD), "Only ADD on creation");
+        require(x.id() == null, "New job items cannot include an ID");
         var i = jm.fromItemInput(g, j.getId(), x, order++);
         prepareNewItem(garage, i);
         jobItems.saveAndFlush(i);
       }
     }
-    if (!booking) mileage(j, in.odometerValue(), in.odometerUnit());
+    recordOdometer(j, in.odometerValue(), in.odometerUnit());
     if (requestEntity != null) {
       requestEntity.setCustomerId(c.getId());
       requestEntity.setVehicleId(v.getId());
@@ -316,14 +316,27 @@ public class JobService {
     return new Creation(map(j, true), true);
   }
 
-  public JobDTO update(long g, long id, JobDTO jobDTO) {
-    garages.lockOrThrow(g);
-    var j = jobs.getOrThrow(g, id);
-    conflict(j.getStage() != JobStage.COLLECTED, "Collected job is read-only");
-    if (jobDTO.estimatedMinutes() != null) j.setEstimatedMinutes(jobDTO.estimatedMinutes());
-    if (jobDTO.customerNote() != null) j.setCustomerNote(com.tothemoon.util.TextUtils.trimToNull(jobDTO.customerNote()));
-    if (jobDTO.internalNote() != null) j.setInternalNote(com.tothemoon.util.TextUtils.trimToNull(jobDTO.internalNote()));
-    return map(j, true);
+  public JobDTO update(long garageId, long jobId, JobDTO patch) {
+    var garage = garages.lockOrThrow(garageId);
+    var job = jobs.getOrThrow(garageId, jobId);
+    if (job.getStage() == JobStage.COLLECTED) {
+      throw new ResponseStatusException(CONFLICT, "Collected job is read-only");
+    }
+    if (patch.items() != null) {
+      if (job.getStage() == JobStage.CANCELLED) {
+        throw new ResponseStatusException(CONFLICT, "Cancelled job items are read-only");
+      }
+      if (patch.itemsVersion() != null && patch.itemsVersion() != job.getItemsVersion()) {
+        throw new ResponseStatusException(CONFLICT, "Job items changed. Reload the job before saving.");
+      }
+      syncItems(job, garage, patch.items());
+      job.setItemsVersion(job.getItemsVersion() + 1);
+    }
+    recordOdometer(job, patch.odometerValue(), patch.odometerUnit());
+    if (patch.estimatedMinutes() != null) job.setEstimatedMinutes(patch.estimatedMinutes());
+    if (patch.customerNote() != null) job.setCustomerNote(TextUtils.trimToNull(patch.customerNote()));
+    if (patch.internalNote() != null) job.setInternalNote(TextUtils.trimToNull(patch.internalNote()));
+    return map(job, true);
   }
 
   public JobDTO reschedule(long g, long id, JobScheduleDTO in, boolean overPermission) {
@@ -339,86 +352,138 @@ public class JobService {
     return map(j, true);
   }
 
-  public JobDTO stage(long g, long id, JobStageDTO in, String actor, boolean overPermission) {
-    var garage = garages.lockOrThrow(g);
-    var j = jobs.getOrThrow(g, id);
-    var from = j.getStage();
-    var to = in.targetStage();
-    if (from == to) return map(j, true);
-    conflict(permitted(from, to), "Illegal stage transition");
-    if (to == JobStage.BOOKED) {
-      require(j.getScheduledDate() != null && j.getScheduledBucket() != null, "Date and bucket required");
-      // A stage change keeps the original slot. Only cancelled and no-show jobs released capacity.
-      var released = List.of(JobStage.CANCELLED, JobStage.NO_SHOW);
-      if (released.contains(from) && jobs.countCapacityUsed(g, j.getScheduledDate(), released) >= garage.getMaxDailyCapacity()) {
-        conflict(yes(in.allowOverCapacity()) && overPermission && in.overCapacityReason() != null
-          && !in.overCapacityReason().isBlank(), "No appointment capacity");
-        overNote(j, true, in.overCapacityReason());
-      }
+  public JobDTO stage(long garageId, long jobId, JobStageDTO input, String actor, boolean isAdmin) {
+    var garage = garages.lockOrThrow(garageId);
+    var job = jobs.getOrThrow(garageId, jobId);
+    var from = job.getStage();
+    var target = input.targetStage();
+    if (from == target) return map(job, true);
+
+    if (from == JobStage.CANCELLED) {
+      validateRestoreCapacity(garage, job, input, isAdmin);
+      job.setCancellationReason(null);
     }
-    if (to == JobStage.ON_HOLD) {
-      require(in.holdReason() != null && in.reason() != null && !in.reason().isBlank(), "Hold reason required");
-      j.setHoldReason(in.holdReason());
-    } else j.setHoldReason(null);
-    if (to == JobStage.CANCELLED || to == JobStage.NO_SHOW) {
-      require(in.reason() != null && !in.reason().isBlank(), "Reason required");
-      j.setCancellationReason(in.reason());
-    } else j.setCancellationReason(null);
-    if (to == JobStage.CHECKED_IN) mileage(j, in.odometerValue(), in.odometerUnit());
-    var lines = items(g, id);
+
+    var lines = items(garageId, jobId);
     var pricing = price(lines);
-    if (to == JobStage.READY) {
-      var live = lines.stream().filter(x -> x.getStatus() != JobItemStatus.CANCELLED).toList();
-      conflict(!pricing.priceIncomplete() && live.stream().allMatch(x -> x.getStatus() == JobItemStatus.COMPLETED),
-        "Complete and price all active items");
-      j.setFinalPriceCents(pricing.totalCents());
-      if (live.stream().anyMatch(x -> x.getServiceId() != null && catalog.getOrThrow(g, x.getServiceId()).getCategory() == ServiceCategory.SERVICING)) {
-        var v = vehicles.getOrThrow(g, j.getVehicleId());
-        LocalDate now = LocalDate.now(ZoneId.of(garage.getTimezone()));
-        if (v.getLastServiceDate() == null || v.getLastServiceDate().isBefore(now)) v.setLastServiceDate(now);
+    switch (target) {
+      case BOOKED -> {
+        if (job.getScheduledDate() == null || job.getScheduledBucket() == null) {
+          throw new ResponseStatusException(BAD_REQUEST, "Date and bucket required");
+        }
+        job.setFinalPriceCents(null);
       }
+      case IN_PROGRESS, READY -> job.setFinalPriceCents(null);
+      case COLLECTED -> confirmPricing(job, lines, pricing);
+      case CANCELLED -> cancelJob(job, input.reason());
     }
-    j.setStage(to);
-    log(j, from, to, actor, in.reason());
-    return jm.toDto(j, lines, changes.findByGarageIdAndJobIdOrderByChangedAtAscIdAsc(g, id), true, pricing);
+
+    job.setStage(target);
+    log(job, from, target, actor, input.reason());
+    var timeline = changes.findByGarageIdAndJobIdOrderByChangedAtAscIdAsc(garageId, jobId);
+    if (target == JobStage.COLLECTED) {
+      recordServiceDate(garage, job, lines, timeline);
+    }
+    return jm.toDto(job, lines, timeline, true, pricing);
   }
 
-  public JobDTO updateItems(long g, long id, List<JobDTO.JobItemDTO> in) {
-    var garage = garages.lockOrThrow(g);
-    var j = jobs.getOrThrow(g, id);
-    conflict(!List.of(JobStage.READY, JobStage.COLLECTED, JobStage.CANCELLED, JobStage.NO_SHOW).contains(j.getStage()), "Job items are read-only");
-    int order = items(g, id).stream().mapToInt(JobItemEntity::getSortOrder).max().orElse(0) + 1;
-    for (var x : in) {
-      require(x != null && x.operation() != null, "Explicit item operation required");
-      switch (x.operation()) {
-        case ADD -> {
-          require(x.id() == null, "ADD cannot include id");
-          var i = jm.fromItemInput(g, id, x, order++);
-          prepareNewItem(garage, i);
-          jobItems.saveAndFlush(i);
-        }
-        case UPDATE, CANCEL -> {
-          require(x.id() != null, "Item id required");
-          var i = jobItems.getOrThrow(g, x.id());
-          if (!Objects.equals(i.getJobId(), id)) throw missing();
-          conflict(i.getStatus() != JobItemStatus.CANCELLED, "Cancelled item cannot be modified");
-          if (x.operation() == JobItemOperation.CANCEL) {
-            require(x.note() != null && !x.note().isBlank(), "Cancellation note required");
-            i.setStatus(JobItemStatus.CANCELLED);
-            i.setNote(x.note());
-          } else {
-            require(x.status() != JobItemStatus.CANCELLED, "Use CANCEL operation");
-            if (!Objects.equals(i.getUnitPriceCents(), x.unitPriceCents()))
-              require(x.note() != null && !x.note().isBlank(), "Price adjustment requires evidence");
-            require(Objects.equals(i.getServiceId(), x.serviceId()), "Cancel and add to change the linked service");
-            jm.applyItemInput(i, x);
-            if (x.status() != null) i.setStatus(x.status());
-            itemCheck(i);
-          }
-        }
-      }
+  private void validateRestoreCapacity(GarageEntity garage, JobEntity job, JobStageDTO input, boolean isAdmin) {
+    if (job.getScheduledDate() == null) return; // Walk-ins never reserved a slot.
+    long used = jobs.countCapacityUsed(garage.getId(), job.getScheduledDate(), List.of(JobStage.CANCELLED));
+    if (used < garage.getMaxDailyCapacity()) return;
+
+    String reason = TextUtils.trimToNull(input.overCapacityReason());
+    if (!isAdmin || !yes(input.allowOverCapacity()) || reason == null) {
+      throw new ResponseStatusException(CONFLICT, "No appointment capacity");
     }
-    return map(j, true);
+    overNote(job, true, reason);
+  }
+
+  private void cancelJob(JobEntity job, String reason) {
+    String note = TextUtils.trimToNull(reason);
+    if (note == null) throw new ResponseStatusException(BAD_REQUEST, "Reason required");
+    job.setCancellationReason(note);
+    job.setFinalPriceCents(null);
+  }
+
+  private void confirmPricing(JobEntity job, List<JobItemEntity> lines, PricingCalculator.Summary pricing) {
+    boolean unfinished = lines.stream().anyMatch(line ->
+      line.getStatus() != JobItemStatus.CANCELLED && line.getStatus() != JobItemStatus.COMPLETED);
+    if (unfinished || pricing.priceIncomplete()) {
+      throw new ResponseStatusException(CONFLICT, "Complete and price all active items");
+    }
+    job.setFinalPriceCents(pricing.totalCents());
+  }
+
+  private void recordServiceDate(GarageEntity garage, JobEntity job, List<JobItemEntity> lines,
+                                 List<JobStatusChangeEntity> timeline) {
+    var ids = lines.stream().filter(line -> line.getStatus() == JobItemStatus.COMPLETED)
+      .map(JobItemEntity::getServiceId).filter(Objects::nonNull).distinct().toList();
+    if (ids.isEmpty()) return;
+    var services = catalog.findByGarageIdAndIdIn(garage.getId(), ids);
+    if (services.stream().noneMatch(s -> s.getCategory() == ServiceCategory.SERVICING)) return;
+
+    // Moving the card back and forth must not advance the vehicle's service date.
+    var firstCollection = timeline.stream().filter(event -> event.getToStage() == JobStage.COLLECTED)
+      .findFirst().orElseThrow().getChangedAt();
+    var date = firstCollection.atZone(ZoneId.of(garage.getTimezone())).toLocalDate();
+    var vehicle = vehicles.getOrThrow(garage.getId(), job.getVehicleId());
+    if (vehicle.getLastServiceDate() == null || date.isAfter(vehicle.getLastServiceDate())) {
+      vehicle.setLastServiceDate(date);
+    }
+  }
+
+  private void syncItems(JobEntity job, GarageEntity garage, List<JobItemDTO> submitted) {
+    var remaining = new HashMap<Long, JobItemEntity>();
+    for (var item : items(garage.getId(), job.getId())) {
+      remaining.put(item.getId(), item);
+    }
+
+    var seen = new HashSet<Long>();
+    int order = 0;
+    for (var input : submitted) {
+      if (input == null) throw new ResponseStatusException(BAD_REQUEST, "Job item required");
+      if (input.id() == null) {
+        var added = jm.fromItemInput(garage.getId(), job.getId(), input, order++);
+        prepareNewItem(garage, added);
+        jobItems.saveAndFlush(added);
+        continue;
+      }
+
+      if (!seen.add(input.id())) throw new ResponseStatusException(BAD_REQUEST, "Duplicate job item ID");
+      var item = remaining.remove(input.id());
+      if (item == null) throw missing();
+      if (item.getStatus() == JobItemStatus.CANCELLED) {
+        if (input.status() != null && input.status() != JobItemStatus.CANCELLED) {
+          throw new ResponseStatusException(CONFLICT, "Cancelled item cannot be restored");
+        }
+      } else {
+        patchItem(item, input);
+      }
+      item.setSortOrder(order++);
+    }
+    if (!remaining.isEmpty()) jobItems.deleteAll(remaining.values());
+  }
+
+  private void patchItem(JobItemEntity item, JobItemDTO patch) {
+    if ((patch.serviceId() != null && !patch.serviceId().equals(item.getServiceId()))
+        || (patch.itemType() != null && patch.itemType() != item.getItemType())
+        || (patch.unit() != null && patch.unit() != item.getUnit())) {
+      throw new ResponseStatusException(BAD_REQUEST, "Replace the item to change its service, type or unit");
+    }
+    if (patch.unitPriceCents() != null) {
+      if (item.getItemType() == JobItemType.LABOUR && item.getUnit() == ItemUnit.HOUR
+          && item.getUnitPriceCents() != null && !patch.unitPriceCents().equals(item.getUnitPriceCents())) {
+        throw new ResponseStatusException(CONFLICT, "Hourly labour rate is fixed for this item");
+      }
+      item.setUnitPriceCents(patch.unitPriceCents());
+    }
+    if (patch.description() != null) item.setDescription(TextUtils.trimToNull(patch.description()));
+    if (patch.quantityHundredths() != null) item.setQuantityHundredths(patch.quantityHundredths());
+    if (patch.vatRateBp() != null) item.setVatRateBp(patch.vatRateBp());
+    if (patch.note() != null) item.setNote(TextUtils.trimToNull(patch.note()));
+    if (patch.status() != null) item.setStatus(patch.status());
+    itemCheck(item);
   }
 
   public DashboardDTO dashboard(long g) {
@@ -428,7 +493,7 @@ public class JobService {
     var qs = quotes.findAllByGarageIdOrderByIdAsc(g);
     var js = jobs.findAllByGarageIdOrderByIdAsc(g);
     var appointments = js.stream().filter(j -> j.getScheduledDate() != null
-      && !List.of(JobStage.CANCELLED, JobStage.NO_SHOW).contains(j.getStage())).toList();
+      && j.getStage() != JobStage.CANCELLED).toList();
     var booked = js.stream().filter(j -> j.getStage() == JobStage.BOOKED && j.getScheduledDate() != null).toList();
     var converted = new HashSet<Long>();
     for (var job : js) if (job.getRequestId() != null) converted.add(job.getRequestId());
@@ -450,7 +515,7 @@ public class JobService {
       (int) booked.stream().filter(j -> !j.getScheduledDate().isAfter(today)).count(),
       (int) booked.stream().filter(j -> today.equals(j.getScheduledDate())).count(),
       (int) booked.stream().filter(j -> j.getScheduledDate().isBefore(today)).count(),
-      count(js, JobStage.CHECKED_IN), count(js, JobStage.IN_PROGRESS), count(js, JobStage.ON_HOLD), count(js, JobStage.READY));
+      count(js, JobStage.IN_PROGRESS), count(js, JobStage.READY));
   }
 
   private int count(List<JobEntity> jobs, JobStage s) {

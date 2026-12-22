@@ -3,7 +3,6 @@ package com.tothemoon.controller;
 import com.tothemoon.access.*;
 import com.tothemoon.dto.common.PageDTO;
 import com.tothemoon.dto.job.*;
-import com.tothemoon.dto.job.JobDTO.JobItemDTO;
 import com.tothemoon.enums.JobStage;
 import com.tothemoon.service.JobService;
 import jakarta.validation.Valid;
@@ -66,11 +65,5 @@ public class JobController {
   @RequireStaff
   public JobDTO stage(@PathVariable long garageId, @PathVariable long id, @Valid @RequestBody JobStageDTO in) {
     return service.stage(garageId, id, in, user.name(), user.isAdmin(garageId));
-  }
-
-  @PatchMapping("/{id}/items")
-  @RequireStaff
-  public JobDTO items(@PathVariable long garageId, @PathVariable long id, @RequestBody @Valid List<@Valid JobItemDTO> in) {
-    return service.updateItems(garageId, id, in);
   }
 }

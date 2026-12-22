@@ -35,17 +35,13 @@ public record JobDTO(
   @JsonProperty(access = JsonProperty.Access.READ_ONLY) LocalDate scheduledDate,
   @JsonProperty(access = JsonProperty.Access.READ_ONLY) BookingBucket scheduledBucket,
   @PositiveOrZero Integer estimatedMinutes,
-  @JsonProperty(access = JsonProperty.Access.READ_ONLY) @PositiveOrZero Integer odometerValue,
-  @JsonProperty(access = JsonProperty.Access.READ_ONLY) OdometerUnit odometerUnit,
-  @JsonProperty(access = JsonProperty.Access.READ_ONLY) HoldReason holdReason,
-  @JsonProperty(access = JsonProperty.Access.READ_ONLY) @Valid List<JobItemDTO> items,
+  @PositiveOrZero Integer odometerValue,
+  OdometerUnit odometerUnit,
+  @PositiveOrZero Long itemsVersion,
+  @Valid List<JobItemDTO> items,
   @JsonProperty(access = JsonProperty.Access.READ_ONLY) @Valid List<JobStatusChangeDTO> timeline
 ) {
-  /**
-   * Response item and PATCH /items request item.
-   * On input: id targets an existing item (UPDATE/CANCEL); lineTotalCents is ignored and UPDATE can change status.
-   * operation is input-only and omitted from responses.
-   */
+  /** A missing ID adds a line. A saved ID retains its server-side snapshots. */
   public record JobItemDTO(
     Long id,
     Long serviceId,
@@ -58,8 +54,7 @@ public record JobDTO(
     @Positive Integer quantityHundredths,
     @PositiveOrZero Integer vatRateBp,
     ItemUnit unit,
-    JobItemStatus status,
-    @JsonInclude(JsonInclude.Include.NON_NULL) JobItemOperation operation
+    JobItemStatus status
   ) {
   }
 

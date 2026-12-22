@@ -10,7 +10,7 @@ Java 17 · Spring Boot 3.4.1 · JPA · PostgreSQL · Flyway。V7 是业务契约
 | 顶层 DTO | 22 | 20 |
 | 嵌套 record | 7 | 9 |
 | DTO 合计 | 29 | 29 |
-| Java enum 类型 | 23 | 22 |
+| Java enum 类型 | 23 | 20 |
 | Controller | 9 | 8 |
 | 业务 Service | 4 | 4 |
 | 业务表 | 14 | 14 |
@@ -25,7 +25,7 @@ Java 17 · Spring Boot 3.4.1 · JPA · PostgreSQL · Flyway。V7 是业务契约
 | Garage Service | 4 → 3 | 目录列表已返回完整字段，直接编辑选中项，删除单项 GET |
 | Request | 4 → 4 | 录入、分页、详情、备注与关闭 |
 | Quotation | 5 → 5 | 单份报价、编辑发布、带证据的业务动作 |
-| Booking / Job | 7 → 7 | 预约属于工单，建单、改期、阶段和项目批处理有不同校验与审计要求 |
+| Booking / Job | 7 → 7 | 资料与明细共用 PATCH，改期与阶段变更分别校验 |
 | Dashboard | 1 → 1 | 保留一次读取，合并到 GarageController |
 | Portal | 6 → 5 | 接受和拒绝统一为一次决策操作 |
 | Invoice / User | 0 → 0 | 延续 V6 范围，工单保存最终价，员工身份由 CurrentUser 提供 |
@@ -51,7 +51,7 @@ Java 17 · Spring Boot 3.4.1 · JPA · PostgreSQL · Flyway。V7 是业务契约
 
 | 方法 | 路径 | 作用 | 使用场景 | Query | Request DTO | Response DTO | 成功码 |
 |---|---|---|---|---|---|---|---|
-| GET | `/api/v1/garages/{garageId}/dashboard` | 汇总待办请求、接车安排和维修进度 | 首页加载或刷新时，一次获取待报价、待确认预约、等客户答复、接受后待预约、今日/明日预约总量、截至今日未到店总数、今日待到店、逾期未到店、已接车待维修、维修中、暂停和待取车计数。统计口径见 6.4。 | — | `—` | `DashboardDTO` | 200 |
+| GET | `/api/v1/garages/{garageId}/dashboard` | 汇总待办请求、接车安排和维修进度 | 首页加载或刷新时，一次获取待报价、待确认预约、等客户答复、接受后待预约、今日/明日预约总量、截至今日未到店总数、今日待到店、逾期未到店、维修中和待取车计数。统计口径见 6.4。 | — | `—` | `DashboardDTO` | 200 |
 | GET | `/api/v1/garages/{garageId}/settings` | 读取车行资料、营业时段和停业日期 | 管理员打开设置页时，加载每周分段营业时间和节假日安排。 | — | `—` | `GarageSettingsDTO` | 200 |
 | PUT | `/api/v1/garages/{garageId}/settings` | 保存设置并校验现有预约 | 管理员调整容量或增加假期。提交停业列表时需包含要保留的记录，若影响已有预约则整次更新回滚。 | — | `GarageSettingsDTO` | `GarageSettingsDTO` | 200 |
 | GET | `/api/v1/garages/{garageId}/availability` | 查询指定日期范围内的剩余容量和可选时段 | 员工代客预约或改期前，在日历中查看哪些日期和时段可选。 | from, to | `—` | `List<AvailabilityDTO>` | 200 |
@@ -68,14 +68,13 @@ Java 17 · Spring Boot 3.4.1 · JPA · PostgreSQL · Flyway。V7 是业务契约
 
 | 方法 | 路径 | 作用 | 使用场景 | Query | Request DTO | Response DTO | 成功码 |
 |---|---|---|---|---|---|---|---|
-| GET | `/api/v1/garages/{garageId}/jobs/board` | 单日排程看板，不分页 | JobBoardDTO 的 booked（BOOKED、CHECKED_IN）、inProgress（IN_PROGRESS、ON_HOLD）、ready（READY）、collected（COLLECTED）均为 JobDTO 数组，保留原阶段，空列返回 []。dailyCounts 为时间轴中心前后各 10 天（含中心）四列合计，按日期映射到数量，缺省为 0。 | date 必填，timelineCenter 默认 date，均为 YYYY-MM-DD | `—` | `JobBoardDTO` | 200 |
+| GET | `/api/v1/garages/{garageId}/jobs/board` | 单日排程看板，不分页 | JobBoardDTO 的 booked（BOOKED）、inProgress（IN_PROGRESS）、ready（READY）、collected（COLLECTED）均为 JobDTO 数组，保留原阶段，空列返回 []。dailyCounts 为时间轴中心前后各 10 天（含中心）四列合计，按日期映射到数量，缺省为 0。 | date 必填，timelineCenter 默认 date，均为 YYYY-MM-DD | `—` | `JobBoardDTO` | 200 |
 | GET | `/api/v1/garages/{garageId}/jobs` | 分页查询工单，支持日期、阶段、客户和车辆筛选 | 跨日搜索工单，车辆档案按 `vehicleId` 查询维修历史。 | date, from, to, stage, customerId, vehicleId, search, page, size | `—` | `PageDTO<JobDTO>` | 200 |
 | GET | `/api/v1/garages/{garageId}/jobs/{id}` | 读取工单快照、维修项目、金额和阶段记录 | 打开工单详情，核对维修进度、未定价项目和状态变更时间。 | — | `—` | `JobDTO` | 200 |
 | POST | `/api/v1/garages/{garageId}/jobs` | 创建预约工单或到店工单 | 电话预约用 `BOOKING`，现场直接接车用 `WALK_IN`。从请求转单时带上请求 ID，已有接受报价时还需指定该报价 ID。 | — | `CreateJobDTO` | `JobDTO` | 201/200 |
-| PATCH | `/api/v1/garages/{garageId}/jobs/{id}` | 修改预计工时、客户备注或内部备注 | 技师检查后修正预计耗时，或补录交接说明。 | — | `JobDTO` | `JobDTO` | 200 |
+| PATCH | `/api/v1/garages/{garageId}/jobs/{id}` | 修改工单资料或同步完整项目列表 | 一次更新里程、预计工时、备注及明细，返回含最新计价的完整工单。 | — | `JobDTO` | `JobDTO` | 200 |
 | POST | `/api/v1/garages/{garageId}/jobs/{id}/reschedule` | 修改已预约工单的日期和时段 | 客户要求改期时，为 `BOOKED` 工单选择新时段，由服务端重新校验容量。 | — | `JobScheduleDTO` | `JobDTO` | 200 |
-| POST | `/api/v1/garages/{garageId}/jobs/{id}/stage` | 变更工单阶段并记录操作 | 接车时登记里程，等配件时提交暂停原因，完工后转为待取车。 | — | `JobStageDTO` | `JobDTO` | 200 |
-| PATCH | `/api/v1/garages/{garageId}/jobs/{id}/items` | 批量新增、修改或取消维修项目 | 拆检后追加零件、调整价格或标记项目完成。调价和取消时附上备注。 | — | `List<JobDTO.JobItemDTO>` | `JobDTO` | 200 |
+| POST | `/api/v1/garages/{garageId}/jobs/{id}/stage` | 变更工单阶段并记录操作 | 取消时填写原因，完工后转为待取车。 | — | `JobStageDTO` | `JobDTO` | 200 |
 
 ### 2.5 公开门户
 
@@ -125,18 +124,18 @@ Java 17 · Spring Boot 3.4.1 · JPA · PostgreSQL · Flyway。V7 是业务契约
 | `PageDTO<T>` | `List<T> items` · `int page` · `int size` · `long totalElements` · `int totalPages` |
 | `VehicleIdentityDTO` | `String regNumber` · `String regCountry` · `String make` · `String model` · `String variant` · `String vin` · `Integer year` · `Integer engineSizeCc` · `FuelType fuelType` · `Transmission transmission` |
 | `CustomerDTO` | `Long id` RO · `String name` · `String phone` · `String email` · `String internalNote` · `ContactChannel preferredContact` · `Boolean archived` · `Instant archivedAt` RO |
-| `DashboardDTO` | `int pendingBookingCount` · `int pendingQuoteCount` · `int awaitingCustomerCount` · `int awaitingBookingCount` · `int todayBookingCount` · `int tomorrowBookingCount` · `int notCheckedInCount` · `int todayExpectedArrivalCount` · `int overdueArrivalCount` · `int checkedInCount` · `int inProgressCount` · `int onHoldCount` · `int readyCount` |
+| `DashboardDTO` | `int pendingBookingCount` · `int pendingQuoteCount` · `int awaitingCustomerCount` · `int awaitingBookingCount` · `int todayBookingCount` · `int tomorrowBookingCount` · `int notCheckedInCount` · `int todayExpectedArrivalCount` · `int overdueArrivalCount` · `int inProgressCount` · `int readyCount` |
 | `GarageSettingsDTO` | `Long id` RO · `String name` · `String phone` · `String email` · `String addressLine1` · `String addressLine2` · `String city` · `String county` · `String eircode` · `String timezone` · `String currency` · `Long labourRateCents` · `BigDecimal latitude` · `BigDecimal longitude` · `Integer maxDailyCapacity` · `Integer leadTimeHours` · `Boolean active` · `List<BusinessHours> businessHours` · `List<Closure> closures` |
 | `GarageSettingsDTO.Closure` | `LocalDate startDate` · `LocalDate endDate` · `String reason` |
 | `GarageSettingsDTO.BusinessHours` | `Integer dayOfWeek` · `LocalTime openTime` · `LocalTime closeTime` |
 | `CreateJobDTO` | `JobCreateMode mode` · `Long requestId` · `Long acceptedQuoteId` · `Long customerId` · `Long vehicleId` · `CustomerDTO newCustomer` · `VehicleDTO newVehicle` · `LocalDate scheduledDate` · `BookingBucket scheduledBucket` · `List<JobItemDTO> items` · `Integer estimatedMinutes` · `Integer odometerValue` · `OdometerUnit odometerUnit` · `String customerNote` · `String internalNote` · `String overCapacityReason` · `Boolean allowOverCapacity` |
 | `PricingDTO` | `Long subtotalCents` RO · `Long vatTotalCents` RO · `Long totalCents` RO · `Long pricedItemsTotalCents` RO · `boolean priceIncomplete` RO · `List<VatBreakdownDTO> vatBreakdown` RO |
 | `PricingDTO.VatBreakdownDTO` | `int vatRateBp` RO · `long netCents` RO · `long vatCents` RO · `long grossCents` RO |
-| `JobDTO` | `Long id` RO · `Long requestId` RO · `Long quoteId` RO · `Long customerId` RO · `Long vehicleId` RO · `PricingDTO pricing` RO · `Long finalPriceCents` RO · `String jobNumber` RO · `String serviceSummary` RO · `String currency` RO · `String customerNote` · `String internalNote` · `String cancellationReason` RO · `ContactDTO customer` RO · `VehicleIdentityDTO vehicle` RO · `JobStage stage` RO · `LocalDate scheduledDate` RO · `BookingBucket scheduledBucket` RO · `Integer estimatedMinutes` · `Integer odometerValue` RO · `OdometerUnit odometerUnit` RO · `HoldReason holdReason` RO · `List<JobItemDTO> items` RO · `List<JobStatusChangeDTO> timeline` RO |
-| `JobDTO.JobItemDTO` | `Long id` · `Long serviceId` · `Long unitPriceCents` · `Long lineTotalCents` RO · `Long lineVatCents` RO · `String description` · `String note` · `JobItemType itemType` · `Integer quantityHundredths` · `Integer vatRateBp` · `ItemUnit unit` · `JobItemStatus status` · `JobItemOperation operation` |
+| `JobDTO` | `Long id` RO · `Long requestId` RO · `Long quoteId` RO · `Long customerId` RO · `Long vehicleId` RO · `PricingDTO pricing` RO · `Long finalPriceCents` RO · `String jobNumber` RO · `String serviceSummary` RO · `String currency` RO · `String customerNote` · `String internalNote` · `String cancellationReason` RO · `ContactDTO customer` RO · `VehicleIdentityDTO vehicle` RO · `JobStage stage` RO · `LocalDate scheduledDate` RO · `BookingBucket scheduledBucket` RO · `Integer estimatedMinutes` · `Integer odometerValue` · `OdometerUnit odometerUnit` · `Long itemsVersion` · `List<JobItemDTO> items` · `List<JobStatusChangeDTO> timeline` RO |
+| `JobDTO.JobItemDTO` | `Long id` · `Long serviceId` · `Long unitPriceCents` · `Long lineTotalCents` RO · `Long lineVatCents` RO · `String description` · `String note` · `JobItemType itemType` · `Integer quantityHundredths` · `Integer vatRateBp` · `ItemUnit unit` · `JobItemStatus status` |
 | `JobDTO.JobStatusChangeDTO` | `JobStage fromStage` · `JobStage toStage` · `Instant changedAt` · `String changedBy` · `String note` |
 | `JobScheduleDTO` | `LocalDate scheduledDate` · `BookingBucket scheduledBucket` · `Boolean allowOverCapacity` · `String overCapacityReason` |
-| `JobStageDTO` | `JobStage targetStage` · `HoldReason holdReason` · `String reason` · `String overCapacityReason` · `Integer odometerValue` · `OdometerUnit odometerUnit` · `Boolean allowOverCapacity` |
+| `JobStageDTO` | `JobStage targetStage` · `String reason` · `String overCapacityReason` · `Boolean allowOverCapacity` |
 | `AvailabilityDTO` | `LocalDate date` · `boolean available` · `int remainingCapacity` · `List<BookingBucket> availableBuckets` |
 | `PublicGarageDTO` | `String name` · `String phone` · `String addressLine1` · `String addressLine2` · `String city` · `String county` · `String eircode` · `String timezone` · `String currency` · `List<BusinessHours> businessHours` · `List<PublicServiceDTO> services` |
 | `PublicGarageDTO.PublicServiceDTO` | `Long id` · `Long defaultPriceCents` · `String name` · `String description` · `PricingType pricingType` · `ItemUnit unit` · `boolean bookableOnline` |
@@ -156,20 +155,18 @@ Java 17 · Spring Boot 3.4.1 · JPA · PostgreSQL · Flyway。V7 是业务契约
 
 ## 4. 枚举
 
-持久化枚举使用字符串。JobCreateMode、JobItemOperation 和 QuoteAction 用于输入命令。
+持久化枚举使用字符串。JobCreateMode 和 QuoteAction 用于输入命令。
 
 | 类型 | 值 |
 |---|---|
 | BookingBucket | MORNING, AFTERNOON, ANYTIME |
 | ContactChannel | PHONE, EMAIL, WHATSAPP |
 | FuelType | PETROL, DIESEL, HYBRID, PHEV, ELECTRIC, LPG, OTHER |
-| HoldReason | WAITING_PARTS, WAITING_APPROVAL, OTHER |
 | ItemUnit | JOB, ITEM, SET, TYRE, HOUR, LITRE, OTHER |
 | JobCreateMode | BOOKING, WALK_IN |
-| JobItemOperation | ADD, UPDATE, CANCEL |
 | JobItemStatus | PENDING, IN_PROGRESS, COMPLETED, CANCELLED |
 | JobItemType | SERVICE, LABOUR, PART, OTHER |
-| JobStage | BOOKED, CHECKED_IN, IN_PROGRESS, ON_HOLD, READY, COLLECTED, CANCELLED, NO_SHOW |
+| JobStage | BOOKED, IN_PROGRESS, READY, COLLECTED, CANCELLED |
 | OdometerUnit | KM, MI |
 | PricingType | FIXED, FROM, QUOTE_REQUIRED, FREE |
 | QuoteAction | PUBLISH, ACCEPT, DECLINE, CANCEL, REISSUE_LINK |
@@ -200,7 +197,7 @@ GET settings 返回按星期和开始时间排序的全部营业区间，以及�
 
 - 周一至周日为 1 至 7。同日可分段，起点早于终点，区间不能重叠。无区间的日期关闭。停业含首尾两天，优先于每周营业时间。
 - 坐标成对，时区必须可解析，币种为三位大写字母。已有报价或工单时不能切换币种。已有预约时不能切换时区。停用、停业、调整营业时间导致预约失去窗口或降低容量导致无法容纳预约，返回 409 并整体回滚，不取消或改期。既有预约不重新应用提前量。
-- 当地 12 点分隔上午和下午。新预约按当前时间加 leadTimeHours 检查时段起点，ANYTIME 可使用剩余窗口。按天共享容量，排除 CANCELLED 和 NO_SHOW，改期排除自身。管理员显式允许且填写原因才可超容量，仍需营业窗口。请求和报价不占容量。
+- 当地 12 点分隔上午和下午。新预约按当前时间加 leadTimeHours 检查时段起点，ANYTIME 可使用剩余窗口。按天共享容量，排除 CANCELLED，改期排除自身。管理员显式允许且填写原因才可超容量，仍需营业窗口。请求和报价不占容量。
 
 ### 5.2 客户、车辆、服务
 
@@ -273,40 +270,58 @@ flowchart LR
 ```mermaid
 flowchart TD
     B([BOOKING · 预约建单]) --> S["BOOKED · 已预约"]
-    W([WALK_IN · 到店建单]) --> I["CHECKED_IN · 已接车"]
-    S -->|到店接车| I
+    W([WALK_IN · 到店建单]) --> P["IN_PROGRESS · 维修中"]
     S -->|改期| S
-    S -->|记录未到店原因| N["NO_SHOW · 未到店"]
     S -->|记录取消原因| C["CANCELLED · 已取消"]
-    I -->|开始维修| P["IN_PROGRESS · 维修中"]
-    P -->|填写暂停类型和原因| H["ON_HOLD · 已暂停"]
-    H -->|恢复维修| P
-    P -->|有效项目均已完成并计价| R["READY · 待取车"]
-    R -->|客户取车| F["COLLECTED · 已取车"]
+    S -->|开始维修| P
+    P -->|取消| C
+    R -->|取消| C
+    P -->|维修完成，费用可待定| R["READY · 待取车"]
+    R -->|确认明细和费用后取车| F["COLLECTED · 已取车"]
 ```
 
-- BOOKING 初始 BOOKED，要求日期、时段及容量校验。WALK_IN 初始 CHECKED_IN，不携带请求、报价或预约字段。客户和车辆各自选择已有 ID 或新建资料。请求转化复制已接受的报价项目，否则复制请求需求；已有已接受的报价时必须指定对应 acceptedQuoteId。直接建单要求非空项目。建单同时取消尚未接受的草稿或已发布报价，保存双快照及初始阶段日志。
+- 工单号 jobNumber 由服务端按车行独立递增生成，从 J-0001 开始，超过四位后继续递增。创建时持有车行写锁，统计所有阶段的数字工单号，取消不回收编号。旧 UUID 工单号保留且不参与序号计算。
+- BOOKING 初始 BOOKED，要求日期、时段及容量校验。WALK_IN 初始 IN_PROGRESS，不携带请求、报价或预约字段。客户和车辆各自选择已有 ID 或新建资料。请求转化复制已接受的报价项目，否则复制请求需求；已有已接受的报价时必须指定对应 acceptedQuoteId。直接建单要求非空项目。建单同时取消尚未接受的草稿或已发布报价，保存双快照及初始阶段日志。
 - 同一车行内按请求 ID 或幂等键防重，输入指纹相同重试返回已有工单，冲突返回 409。已取消的工单仍保留请求关联。仅 BOOKED 可以改期，改期不生成阶段日志。
-- 沿用工作区的看板规则，任意不同阶段可跳转或回退，按目标阶段校验。同阶段重试无新日志。常规路径为 BOOKED → CHECKED_IN → IN_PROGRESS ↔ ON_HOLD → READY → COLLECTED。每次实际变更与操作者日志同事务。
-- 切回 BOOKED 必须已有预约日期和时段，保留原排期，不重查营业时间或提前量。仅从 CANCELLED、NO_SHOW 直接恢复到 BOOKED 时重查容量，满额时需管理员允许超额并填写原因。CHECKED_IN 可录入成对的里程与单位，拒绝倒退或单位变化。ON_HOLD 需 holdReason 和原因。CANCELLED、NO_SHOW 需原因。READY 要求至少一条有效项目且全部完成并有单价和税率，结算最终价，完成保养时更新车辆保养日期。COLLECTED 禁止普通资料编辑。
-- 普通 PATCH 只修改预计分钟数和内外备注。
+- 沿用工作区的看板规则，任意不同阶段可跳转或回退，按目标阶段校验。同阶段重试无新日志。常规路径为 BOOKED → IN_PROGRESS → READY → COLLECTED。每次实际变更与操作者日志同事务。
+- 创建工单或 PATCH 工单资料时可成对提交 odometerValue 和 odometerUnit，同时更新工单及车辆。缺一项或里程为负返回 400，里程倒退或单位变化返回 409。阶段切换不修改里程。
+- 切回 BOOKED 必须已有预约日期和时段，保留原排期。带预约日期的工单从 CANCELLED 恢复到任意其他阶段都重查容量，满额时需管理员显式允许超额并填写原因。无预约日期的到店工单不占容量。
+- CANCELLED 需非空 reason，保留历史并释放预约容量，从看板和日期计数中移除。恢复时清空当前取消原因。BOOKED、IN_PROGRESS、READY、CANCELLED 均清空 finalPriceCents。
+- READY 只表示可取车，允许价格和税率待定，可继续修改服务、配件及人工费。
+- 从任何阶段进入 COLLECTED 时至少要有一个有效项目，所有有效项目都要完成并有单价和税率，否则返回 409。仅取车时按最新工单明细确认最终价，取车不代表已付款。COLLECTED 禁止普通资料编辑。含保养项目的工单以首次取车的车行当地日期更新车辆最近保养日，已记录的日期不会因回退或取消而倒退。
+- `PATCH /api/v1/garages/{garageId}/jobs/{id}` 接受 JobDTO 的可写字段。资料与所有明细操作在同一事务提交，任一失败则全部回滚。未传或为 null 的可选字段保持原值，备注可传空字符串清空。里程和单位必须成对提交。阶段、排期、最终价和计价汇总由服务端管理。
+- 省略 `items` 或传 null 时不修改明细。传数组时按提交顺序同步完整列表，`[]` 清空所有明细。未列出的原有项目会被物理删除，包括已取消的历史项目。保留项目只需提供 id 和要修改的字段。
+- `itemsVersion` 由服务端维护。每次成功同步列表后递增，单独编辑备注不会改变版本。Flutter 从工单详情读取版本并随列表提交。提交过期版本返回 409，需重新加载；省略版本会跳过版本检查。
+- 下例保留项目 12 并修改单价，保留项目 14 的取消记录，新增一个配件，删除其他原有项目。
+
+```json
+{
+  "internalNote": "Customer approved additional work",
+  "itemsVersion": 3,
+  "items": [
+    {"id": 12, "unitPriceCents": 7500},
+    {"id": 14, "status": "CANCELLED", "note": "No longer required"},
+    {"itemType": "PART", "description": "Valve", "unitPriceCents": 500, "vatRateBp": 2300}
+  ]
+}
+```
 
 #### 6.3.2 维修项目状态（JobItemStatus）
 
-每个维修项目独立更新。可编辑时，`UPDATE` 可以在三个未取消状态之间切换，`CANCEL` 必须填写备注。
-
 ```mermaid
 flowchart TD
-    Add([ADD · 新增项目]) -->|默认| P["PENDING · 待开始"]
-    P <-->|UPDATE| I["IN_PROGRESS · 进行中"]
-    I <-->|UPDATE| D["COMPLETED · 已完成"]
-    P <-->|UPDATE| D
-    P -->|CANCEL| C["CANCELLED · 已取消"]
-    I -->|CANCEL| C
-    D -->|CANCEL| C
+    Add([新增项目]) --> P["PENDING · 待开始"]
+    P <--> I["IN_PROGRESS · 进行中"]
+    I <--> D["COMPLETED · 已完成"]
+    P <--> D
+    P --> C["CANCELLED · 已取消"]
+    I --> C
+    D --> C
 ```
 
-- 项目批处理在 READY、COLLECTED、CANCELLED、NO_SHOW 禁用。ADD 不带 ID，默认 PENDING。UPDATE 指定本单项目，可设非取消状态，调价需备注。CANCEL 必须附备注，取消项目不可再改且不计费。operation 为输入专用。
+- COLLECTED 工单只读，CANCELLED 工单禁止明细修改。未带 id 的项目新增并默认为 PENDING。重复 id 返回 400，非当前车行或非本工单的 id 返回 404。
+- 已有项目保留 id、创建时间、报价关联和未提交字段。可修改 description、quantityHundredths、unitPriceCents、vatRateBp、note、status。单价和 VAT 可为 0。已取消的明细不计费，保留时不可编辑或恢复。
+- serviceId、itemType 和 unit 不可变更。按小时计费的人工项目保留已记录的时薪，修改收费工时请提交 quantityHundredths。
 
 ### 6.4 Dashboard
 
@@ -318,28 +333,26 @@ flowchart TD
 | `pendingQuoteCount` | 待报价申请 | Request.type = QUOTE 且 status = PENDING，包含尚未发布的报价草稿对应请求 |
 | `awaitingCustomerCount` | 等客户答复 | Request.status = AWAITING_CUSTOMER，无关联工单，报价仍为有效 PUBLISHED；已过期、已拒绝或已取消报价不计入 |
 | `awaitingBookingCount` | 接受后待安排预约 | Request.status = AWAITING_CUSTOMER，报价为 ACCEPTED，且无任何关联工单，等同 6.1 的 AWAITING_BOOKING；已接受报价不因有效期过去而失效 |
-| `todayBookingCount` | 今日预约总量 | scheduledDate = 今天，排除 CANCELLED、NO_SHOW；已接车、维修中、暂停、完工和已取车仍计入 |
-| `tomorrowBookingCount` | 明日预约总量 | scheduledDate = 明天，排除 CANCELLED、NO_SHOW；不限定为 BOOKED |
+| `todayBookingCount` | 今日预约总量 | scheduledDate = 今天，排除 CANCELLED；维修中、完工和已取车仍计入 |
+| `tomorrowBookingCount` | 明日预约总量 | scheduledDate = 明天，排除 CANCELLED；不限定为 BOOKED |
 | `notCheckedInCount` | 截至今日未到店总数 | Job.stage = BOOKED 且 scheduledDate <= 今天，包含今日待到店和逾期未到店，不含未来预约 |
 | `todayExpectedArrivalCount` | 今日待到店 | Job.stage = BOOKED 且 scheduledDate = 今天 |
-| `overdueArrivalCount` | 逾期未到店，待确认 | Job.stage = BOOKED 且 scheduledDate < 今天；不含今天，也不自动将工单改为 NO_SHOW |
-| `checkedInCount` | 已接车待维修 | Job.stage = CHECKED_IN |
+| `overdueArrivalCount` | 逾期未到店，待确认 | Job.stage = BOOKED 且 scheduledDate < 今天；不含今天 |
 | `inProgressCount` | 维修中 | Job.stage = IN_PROGRESS |
-| `onHoldCount` | 暂停中 | Job.stage = ON_HOLD |
 | `readyCount` | 已完工待取车 | Job.stage = READY |
 
-保留 todayBookingCount、tomorrowBookingCount、notCheckedInCount 的原统计口径。预约总量不会因接车、维修、完工或取车而减少；取消和标记 NO_SHOW 后不再计入。未到店计数只包含仍为 BOOKED 且有预约日期的工单，并满足 `notCheckedInCount = todayExpectedArrivalCount + overdueArrivalCount`。例如今天预约 10 辆、其中 6 辆已接车，另有昨天预约的 2 辆仍未到店，则今日预约总量为 10、今日待到店为 4、逾期未到店为 2、截至今日未到店总数为 6。
+保留 todayBookingCount、tomorrowBookingCount、notCheckedInCount 的原统计口径。预约总量不会因接车、维修、完工或取车而减少；取消后不再计入。未到店计数只包含仍为 BOOKED 且有预约日期的工单，并满足 `notCheckedInCount = todayExpectedArrivalCount + overdueArrivalCount`。例如今天预约 10 辆、其中 6 辆已接车，另有昨天预约的 2 辆仍未到店，则今日预约总量为 10、今日待到店为 4、逾期未到店为 2、截至今日未到店总数为 6。
 
-维修进度四项按当前阶段统计，不受预约日期限制，因此也包含直接到店工单。COLLECTED、CANCELLED、NO_SHOW 不计入未到店或维修进度；其中 COLLECTED 仍计入对应预约日期的预约总量。
+维修进度两项按当前阶段统计，不受预约日期限制，因此也包含直接到店工单。COLLECTED、CANCELLED 不计入未到店或维修进度；其中 COLLECTED 仍计入对应预约日期的预约总量。
 
-DashboardDTO 只返回汇总数字，详情复用请求、报价和工单查询接口。例如今日待到店使用 `jobs?date=今天&stage=BOOKED`，逾期未到店使用 `jobs?to=昨天&stage=BOOKED`，截至今日未到店使用 `jobs?to=今天&stage=BOOKED`，已接车待维修使用 `jobs?stage=CHECKED_IN`。今日/明日预约总量的详情按对应 date 查询，同时使用多值 stage 筛选 BOOKED、CHECKED_IN、IN_PROGRESS、ON_HOLD、READY、COLLECTED。
+DashboardDTO 只返回汇总数字，详情复用请求、报价和工单查询接口。例如今日待到店使用 `jobs?date=今天&stage=BOOKED`，逾期未到店使用 `jobs?to=昨天&stage=BOOKED`，截至今日未到店使用 `jobs?to=今天&stage=BOOKED`。今日/明日预约总量的详情按对应 date 查询，同时使用多值 stage 筛选 BOOKED、IN_PROGRESS、READY、COLLECTED。
 
 ## 7. 计价
 
 GarageSettingsDTO.labourRateCents 为车行当前币种每小时含税人工费（分，非负，未配置为 null，更新时省略保持不变）。新增独立 LABOUR + HOUR 明细时按车行费率快照，已配置时传入不同费率返回 409。quantityHundredths 表示显式计费小时的百分之一，不能从预计时间推算。调整费率不重算历史明细。请求明细 defaultVatRateBp 提供当前服务目录的默认税率，已保存报价按各自的明细税率计算。
 
 
-工单、员工报价和公开报价共用只读 `pricing`。金额以分表示，税率以基点表示。服务端通过 `PricingCalculator` 计算，提交时忽略客户端提供的汇总金额和行税额。报价总额取保存时的快照，工单的 `finalPriceCents` 单独保留完工快照。
+工单、员工报价和公开报价共用只读 `pricing`。金额以分表示，税率以基点表示。服务端通过 `PricingCalculator` 计算，提交时忽略客户端提供的汇总金额和行税额。报价总额取保存时的快照，工单的 `finalPriceCents` 仅保留取车时确认的金额快照。
 
 - `lineTotalCents` 为单行含税金额，`lineVatCents` 为其中的 VAT。逐行 HALF_UP 舍入后，按税率降序返回 `pricing.vatBreakdown`，包括 0% 组。明细中的取消项目不计入任何合计。列表和看板摘要省略分组。
 - 工单无有效项目、缺单价或缺税率时，`priceIncomplete` 为 true，省略 `subtotalCents`、`vatTotalCents` 和 `totalCents`。`pricedItemsTotalCents` 保留所有已知含税金额，分组仅统计单价和税率均已知的行。
@@ -363,7 +376,7 @@ GarageSettingsDTO.labourRateCents 为车行当前币种每小时含税人工费�
 
 直接建单、无报价请求转单及追加工单项目时，提供 `serviceId` 会关联当前车行的启用服务。直接建单示例为 `"items": [{"serviceId": 4, "quantityHundredths": 100}]`。单位取目录值，缺省描述、税率分别取服务名称与默认 VAT。未指定单价时 FIXED 取默认价、FREE 取零，FROM 起步价仅作参考，和 QUOTE_REQUIRED 一样待确认。缺少税率或价格时工单仍未完成定价。无 serviceId 的自定义项目须填写描述。
 
-已接受报价转单保留报价快照。目录修改不追溯历史工单。UPDATE 必须保留原 serviceId，更换服务用 CANCEL 和 ADD。预计时长不计入人工费用。
+已接受报价转单保留报价快照。目录修改不追溯历史工单。已有项目保留原 serviceId，更换服务时移除旧项目并新增项目。预计时长不计入人工费用。
 
 
 含税单价以分为单位，数量以百分之一为单位，税率以基点为单位。逐行 HALF_UP 舍入。含税额为单价乘数量除以 100，净额为含税额乘 10000 除以（10000 加税率），税额为含税额减净额。报价总计按行求和。未定价保留 null，已知小计和完整总价分别返回。
@@ -669,13 +682,13 @@ CREATE TABLE job (
   creation_fingerprint varchar(64),
   source varchar(40) NOT NULL,
   stage varchar(40) NOT NULL,
-  hold_reason varchar(40),
   scheduled_date date,
   scheduled_bucket varchar(40),
   estimated_minutes integer,
   odometer_value integer,
   odometer_unit varchar(40),
   currency varchar(3) NOT NULL,
+  items_version bigint NOT NULL DEFAULT 0,
   final_price_cents bigint,
   customer_note text,
   internal_note text,
@@ -699,7 +712,6 @@ ALTER TABLE job ADD CONSTRAINT uq_job_number UNIQUE (garage_id, job_number);
 CREATE UNIQUE INDEX uq_job_request ON job (request_id) WHERE request_id IS NOT NULL;
 CREATE UNIQUE INDEX uq_job_quote ON job (quote_id) WHERE quote_id IS NOT NULL;
 ALTER TABLE job ADD CONSTRAINT ck_job_odometer CHECK ((odometer_value IS NULL) = (odometer_unit IS NULL));
-ALTER TABLE job ADD CONSTRAINT ck_job_hold CHECK (hold_reason IS NULL OR stage = 'ON_HOLD');
 ALTER TABLE job ADD CONSTRAINT ck_job_booked CHECK (stage <> 'BOOKED' OR (scheduled_date IS NOT NULL AND scheduled_bucket IS NOT NULL));
 CREATE INDEX ix_job_customer ON job (garage_id, customer_id, scheduled_date);
 CREATE INDEX ix_job_vehicle ON job (garage_id, vehicle_id, scheduled_date);
@@ -1028,13 +1040,13 @@ erDiagram
         varchar creation_fingerprint
         varchar source
         varchar stage
-        varchar hold_reason
         date scheduled_date
         varchar scheduled_bucket
         integer estimated_minutes
         integer odometer_value
         varchar odometer_unit
         varchar currency
+        bigint items_version
         bigint final_price_cents
         text customer_note
         text internal_note

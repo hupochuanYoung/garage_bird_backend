@@ -63,10 +63,6 @@ public class JobEntity {
   @Column(name = "stage", nullable = false, length = 40)
   private JobStage stage;
 
-  @Enumerated(EnumType.STRING)
-  @Column(name = "hold_reason", length = 40)
-  private HoldReason holdReason;
-
   @Column(name = "scheduled_date")
   private LocalDate scheduledDate;
 
@@ -86,6 +82,9 @@ public class JobEntity {
 
   @Column(name = "currency", nullable = false, length = 3)
   private String currency;
+
+  @Column(name = "items_version", nullable = false)
+  private long itemsVersion;
 
   @Column(name = "final_price_cents")
   private Long finalPriceCents;

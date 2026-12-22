@@ -173,7 +173,7 @@ public class GarageService {
       if (lead && !buckets.contains(BookingBucket.ANYTIME) && hours(g).stream().filter(h -> h.getDayOfWeek() == date.getDayOfWeek().getValue()).anyMatch(h -> date.atTime(h.getCloseTime()).atZone(threshold.getZone()).isAfter(threshold)))
         buckets.add(BookingBucket.ANYTIME);
     }
-    List<JobStage> freeing = List.of(JobStage.CANCELLED, JobStage.NO_SHOW);
+    List<JobStage> freeing = List.of(JobStage.CANCELLED);
     long used = excluding == null ? jobRepo.countCapacityUsed(g, date, freeing) : jobRepo.countCapacityUsedExcluding(g, date, freeing, excluding);
     int remaining = Math.max(0, e.getMaxDailyCapacity() - (int) used);
     return new AvailabilityDTO(date, remaining > 0 && !buckets.isEmpty(), remaining, buckets);

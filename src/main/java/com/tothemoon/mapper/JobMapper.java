@@ -26,7 +26,7 @@ public class JobMapper {
   }
 
   public JobItemDTO toItemDto(JobItemEntity i, LineAmounts amounts) {
-    return new JobItemDTO(i.getId(), i.getServiceId(), i.getUnitPriceCents(), amounts.grossCents(), amounts.vatCents(), i.getDescription(), i.getNote(), i.getItemType(), i.getQuantityHundredths(), i.getVatRateBp(), i.getUnit(), i.getStatus(), null);
+    return new JobItemDTO(i.getId(), i.getServiceId(), i.getUnitPriceCents(), amounts.grossCents(), amounts.vatCents(), i.getDescription(), i.getNote(), i.getItemType(), i.getQuantityHundredths(), i.getVatRateBp(), i.getUnit(), i.getStatus());
   }
 
   public JobStatusChangeDTO toStatusChangeDto(JobStatusChangeEntity c) {
@@ -43,9 +43,9 @@ public class JobMapper {
   }
 
   /**
-   * Unknown price stays NULL (not 0); status is changed through dedicated operations only.
+   * New lines start pending. An unknown price remains NULL.
    */
-  public void applyItemInput(JobItemEntity i, JobItemDTO in) {
+  private void applyItemInput(JobItemEntity i, JobItemDTO in) {
     i.setServiceId(in.serviceId());
     i.setDescription(TextUtils.trimToNull(in.description()));
     if (in.itemType() != null) i.setItemType(in.itemType());
@@ -68,7 +68,7 @@ public class JobMapper {
     List<JobItemEntity> live = items.stream().filter(i -> i.getStatus() != JobItemStatus.CANCELLED).toList();
     var lines = detail ? IntStream.range(0, items.size())
       .mapToObj(index -> toItemDto(items.get(index), pricing.lines().get(index))).toList() : null;
-    return new JobDTO(j.getId(), j.getRequestId(), j.getQuoteId(), j.getCustomerId(), j.getVehicleId(), PricingMapper.job(pricing, detail), j.getFinalPriceCents(), j.getJobNumber(), serviceSummary(live), j.getCurrency(), j.getCustomerNote(), detail ? j.getInternalNote() : null, j.getCancellationReason(), snapshots.toCustomerDto(j.getCustomerSnapshotJson()), snapshots.toVehicleDto(j.getVehicleSnapshotJson()), j.getStage(), j.getScheduledDate(), j.getScheduledBucket(), j.getEstimatedMinutes(), j.getOdometerValue(), j.getOdometerUnit(), j.getHoldReason(), lines, detail ? timeline.stream().map(this::toStatusChangeDto).toList() : null);
+    return new JobDTO(j.getId(), j.getRequestId(), j.getQuoteId(), j.getCustomerId(), j.getVehicleId(), PricingMapper.job(pricing, detail), j.getFinalPriceCents(), j.getJobNumber(), serviceSummary(live), j.getCurrency(), j.getCustomerNote(), detail ? j.getInternalNote() : null, j.getCancellationReason(), snapshots.toCustomerDto(j.getCustomerSnapshotJson()), snapshots.toVehicleDto(j.getVehicleSnapshotJson()), j.getStage(), j.getScheduledDate(), j.getScheduledBucket(), j.getEstimatedMinutes(), j.getOdometerValue(), j.getOdometerUnit(), j.getItemsVersion(), lines, detail ? timeline.stream().map(this::toStatusChangeDto).toList() : null);
   }
 
   private String serviceSummary(List<JobItemEntity> live) {

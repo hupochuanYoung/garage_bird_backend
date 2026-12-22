@@ -13,9 +13,7 @@ public record DashboardDTO(
   int notCheckedInCount,
   int todayExpectedArrivalCount,
   int overdueArrivalCount,
-  int checkedInCount,
   int inProgressCount,
-  int onHoldCount,
   int readyCount
 ) {
 }
