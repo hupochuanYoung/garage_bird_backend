@@ -22,6 +22,7 @@ public class WebConfig implements WebMvcConfigurer {
    */
   @Override
   public void addCorsMappings(CorsRegistry registry) {
+    registry.addMapping("/vehicle-makes/**").allowedOriginPatterns(corsOriginPatterns).allowedMethods("GET");
     registry.addMapping("/api/**")
         .allowedOriginPatterns(corsOriginPatterns)
         .allowedMethods("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS")

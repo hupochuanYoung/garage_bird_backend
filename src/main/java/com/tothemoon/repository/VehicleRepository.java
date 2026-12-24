@@ -6,9 +6,35 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
+import java.util.List;
 import java.util.Optional;
 
 public interface VehicleRepository extends TenantRepository<VehicleEntity> {
+  interface MakeProjection {
+    String getName();
+    String getIcon();
+    String[] getAliases();
+    String[] getModels();
+  }
+
+  // Shared reference data. No tenant vehicle records are read here.
+  @Query(value = """
+      SELECT make.name, make.icon, make.aliases,
+             ARRAY(SELECT model.name FROM vehicle_model model
+                   WHERE model.make_id = make.id ORDER BY model.name) AS models
+      FROM vehicle_make make ORDER BY make.name
+      """, nativeQuery = true)
+  List<MakeProjection> findVehicleCatalog();
+
+  @Query(value = """
+      SELECT * FROM vehicle
+      WHERE garage_id = :garageId AND strpos(reg_number_normalized, :term) > 0
+      ORDER BY (reg_number_normalized = :term) DESC, strpos(reg_number_normalized, :term), id
+      LIMIT 10
+      """, nativeQuery = true)
+  List<VehicleEntity> searchByRegistration(@Param("garageId") long garageId, @Param("term") String term);
+
+  List<VehicleEntity> findByGarageIdAndIdIn(long garageId, List<Long> ids);
 
   Optional<VehicleEntity> findByGarageIdAndRegCountryAndRegNumberNormalized(Long garageId, String regCountry, String regNumberNormalized);
 

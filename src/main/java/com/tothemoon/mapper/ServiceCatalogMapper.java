@@ -22,11 +22,11 @@ public class ServiceCatalogMapper {
    * New services are always GARAGE_CUSTOM; origin is system controlled, never client input.
    */
   public GarageServiceEntity fromUpsert(Long garageId, ServiceDTO in) {
-    GarageServiceEntity s = new GarageServiceEntity();
-    s.setGarageId(garageId);
-    s.setOrigin(ServiceOrigin.GARAGE_CUSTOM);
-    applyUpsert(s, in);
-    return s;
+    GarageServiceEntity garageService = new GarageServiceEntity();
+    garageService.setGarageId(garageId);
+    garageService.setOrigin(ServiceOrigin.GARAGE_CUSTOM);
+    applyUpsert(garageService, in);
+    return garageService;
   }
 
   public void applyUpsert(GarageServiceEntity s, ServiceDTO in) {

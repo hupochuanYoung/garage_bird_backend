@@ -8,6 +8,8 @@ import com.tothemoon.enums.Transmission;
 import com.tothemoon.enums.VehicleRelationship;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.PositiveOrZero;
+import jakarta.validation.constraints.Size;
 
 import java.time.LocalDate;
 import java.util.List;
@@ -15,16 +17,16 @@ import java.util.List;
 @JsonInclude(JsonInclude.Include.NON_NULL)
 public record VehicleDTO(
   @JsonProperty(access = JsonProperty.Access.READ_ONLY) Long id,
-  String regNumber,
-  String regCountry,
-  String vin,
-  String make,
-  String model,
-  String variant,
-  String color,
+  @Size(max = 32) String regNumber,
+  @Size(max = 2) String regCountry,
+  @Size(max = 17) String vin,
+  @Size(max = 80) String make,
+  @Size(max = 80) String model,
+  @Size(max = 80) String variant,
+  @Size(max = 50) String color,
   String internalNote,
   Integer year,
-  Integer engineSizeCc,
+  @PositiveOrZero Integer engineSizeCc,
   @JsonProperty(access = JsonProperty.Access.READ_ONLY) Integer lastOdometerValue,
   FuelType fuelType,
   Transmission transmission,

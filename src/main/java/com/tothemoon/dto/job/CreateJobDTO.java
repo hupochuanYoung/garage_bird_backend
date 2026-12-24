@@ -1,5 +1,6 @@
 package com.tothemoon.dto.job;
 
+import com.tothemoon.dto.common.ContactDTO;
 import com.tothemoon.dto.customer.CustomerDTO;
 import com.tothemoon.dto.job.JobDTO.JobItemDTO;
 import com.tothemoon.dto.vehicle.VehicleDTO;
@@ -21,6 +22,7 @@ public record CreateJobDTO(
   Long vehicleId,
   @Valid CustomerDTO newCustomer,
   @Valid VehicleDTO newVehicle,
+  @Valid ContactDTO customerChanges,
   LocalDate scheduledDate,
   BookingBucket scheduledBucket,
   @Valid List<@NotNull JobItemDTO> items,

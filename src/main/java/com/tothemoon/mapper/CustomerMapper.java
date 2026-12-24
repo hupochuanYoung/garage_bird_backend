@@ -1,5 +1,6 @@
 package com.tothemoon.mapper;
 
+import com.tothemoon.dto.common.ContactDTO;
 import com.tothemoon.dto.customer.CustomerDTO;
 import com.tothemoon.entity.CustomerEntity;
 import com.tothemoon.util.TextUtils;
@@ -11,44 +12,50 @@ import java.util.Map;
 
 @Component
 public class CustomerMapper {
-  public CustomerDTO toDto(CustomerEntity c, boolean detail) {
-    return new CustomerDTO(c.getId(), c.getName(), c.getPhone(), c.getEmail(), detail ? c.getInternalNote() : null, c.getPreferredContact(), c.getArchivedAt() != null, c.getArchivedAt());
+  public CustomerDTO toDto(CustomerEntity customer, boolean detail) {
+    return new CustomerDTO(customer.getId(), customer.getName(), customer.getPhone(), customer.getEmail(), detail ? customer.getInternalNote() : null, customer.getPreferredContact(), customer.getArchivedAt() != null, customer.getArchivedAt());
   }
 
   public CustomerEntity fromCreate(Long garageId, CustomerDTO in) {
-    CustomerEntity c = new CustomerEntity();
-    c.setGarageId(garageId);
-    c.setName(TextUtils.trimToNull(in.name()));
-    c.setPhone(TextUtils.trimToNull(in.phone()));
-    c.setEmail(TextUtils.trimToNull(in.email()));
-    c.setPreferredContact(in.preferredContact());
-    c.setInternalNote(TextUtils.trimToNull(in.internalNote()));
-    return c;
+    CustomerEntity customer = new CustomerEntity();
+    customer.setGarageId(garageId);
+    customer.setName(TextUtils.trimToNull(in.name()));
+    customer.setPhone(TextUtils.trimToNull(in.phone()));
+    customer.setEmail(TextUtils.trimToNull(in.email()));
+    customer.setPreferredContact(in.preferredContact());
+    customer.setInternalNote(TextUtils.trimToNull(in.internalNote()));
+    return customer;
   }
 
-  public void applyUpdate(CustomerEntity c, CustomerDTO in) {
-    c.setName(TextUtils.trimToNull(in.name()));
-    c.setPhone(TextUtils.trimToNull(in.phone()));
-    c.setEmail(TextUtils.trimToNull(in.email()));
-    c.setPreferredContact(in.preferredContact());
-    c.setInternalNote(TextUtils.trimToNull(in.internalNote()));
+  public void applyContactChanges(CustomerEntity customer, ContactDTO changes) {
+    if (changes.name() != null) customer.setName(TextUtils.trimToNull(changes.name()));
+    if (changes.phone() != null) customer.setPhone(TextUtils.trimToNull(changes.phone()));
+    if (changes.email() != null) customer.setEmail(TextUtils.trimToNull(changes.email()));
+  }
+
+  public void applyUpdate(CustomerEntity customer, CustomerDTO in) {
+    customer.setName(TextUtils.trimToNull(in.name()));
+    customer.setPhone(TextUtils.trimToNull(in.phone()));
+    customer.setEmail(TextUtils.trimToNull(in.email()));
+    customer.setPreferredContact(in.preferredContact());
+    customer.setInternalNote(TextUtils.trimToNull(in.internalNote()));
     // Client only signals archived/not; the timestamp is always server-generated.
-    if (Boolean.TRUE.equals(in.archived()) && c.getArchivedAt() == null) c.setArchivedAt(Instant.now());
-    if (Boolean.FALSE.equals(in.archived())) c.setArchivedAt(null);
+    if (Boolean.TRUE.equals(in.archived()) && customer.getArchivedAt() == null) customer.setArchivedAt(Instant.now());
+    if (Boolean.FALSE.equals(in.archived())) customer.setArchivedAt(null);
   }
 
   /**
    * Job-time contact snapshot (spec section 8). Excludes internal notes.
    */
-  public Map<String, Object> toSnapshotJson(CustomerEntity c, Instant snapshotAt) {
+  public Map<String, Object> toSnapshotJson(CustomerEntity customer, Instant snapshotAt) {
     Map<String, Object> m = new LinkedHashMap<>();
     m.put("schema_version", 1);
     m.put("snapshot_at", snapshotAt.toString());
-    m.put("id", c.getId());
-    m.put("name", c.getName());
-    m.put("phone", c.getPhone());
-    m.put("email", c.getEmail());
-    m.put("preferred_contact", c.getPreferredContact() == null ? null : c.getPreferredContact().name());
+    m.put("id", customer.getId());
+    m.put("name", customer.getName());
+    m.put("phone", customer.getPhone());
+    m.put("email", customer.getEmail());
+    m.put("preferred_contact", customer.getPreferredContact() == null ? null : customer.getPreferredContact().name());
     return m;
   }
 }

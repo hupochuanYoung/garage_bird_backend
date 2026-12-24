@@ -10,6 +10,26 @@ import java.util.List;
 
 public interface CustomerRepository extends TenantRepository<CustomerEntity> {
 
+  @Query(value = """
+      SELECT * FROM customer
+      WHERE garage_id = :garageId AND archived_at IS NULL AND strpos(lower(name), :term) > 0
+      ORDER BY (lower(name) = :term) DESC, strpos(lower(name), :term), id
+      LIMIT 10
+      """, nativeQuery = true)
+  List<CustomerEntity> searchByName(@Param("garageId") long garageId, @Param("term") String term);
+
+  @Query(value = """
+      SELECT * FROM (
+        SELECT customer.*, regexp_replace(phone, '[^0-9]', '', 'g') AS digits
+        FROM customer WHERE garage_id = :garageId AND archived_at IS NULL
+      ) candidates WHERE strpos(digits, :term) > 0
+      ORDER BY (digits = :term) DESC, strpos(digits, :term), id
+      LIMIT 10
+      """, nativeQuery = true)
+  List<CustomerEntity> searchByPhone(@Param("garageId") long garageId, @Param("term") String term);
+
+  List<CustomerEntity> findByGarageIdAndIdInAndArchivedAtIsNull(long garageId, List<Long> ids);
+
   /**
    * Shared phones are expected: callers must present all candidates, never auto-merge.
    */

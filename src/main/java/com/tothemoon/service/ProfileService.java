@@ -3,6 +3,7 @@ package com.tothemoon.service;
 import com.tothemoon.dto.common.PageDTO;
 import com.tothemoon.dto.customer.CustomerDTO;
 import com.tothemoon.dto.service.ServiceDTO;
+import com.tothemoon.dto.vehicle.VehicleCatalogDTO;
 import com.tothemoon.dto.vehicle.VehicleDTO;
 import com.tothemoon.entity.CustomerEntity;
 import com.tothemoon.entity.CustomerVehicleEntity;
@@ -15,6 +16,7 @@ import com.tothemoon.mapper.ServiceCatalogMapper;
 import com.tothemoon.mapper.VehicleMapper;
 import com.tothemoon.repository.*;
 import com.tothemoon.util.TextUtils;
+import org.springframework.core.io.ClassPathResource;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -63,16 +65,22 @@ public class ProfileService {
     return customers.saveAndFlush(cm.fromCreate(g, in));
   }
 
-  public CustomerDTO create(long g, CustomerDTO in) {
-    return cm.toDto(createCustomer(g, in), true);
-  }
-
   public CustomerDTO update(long g, long id, CustomerDTO in) {
     garages.lockOrThrow(g);
-    CustomerEntity e = customers.getOrThrow(g, id);
+    CustomerEntity customer = customers.getOrThrow(g, id);
     require(TextUtils.trimToNull(in.name()) != null || TextUtils.trimToNull(in.phone()) != null || TextUtils.trimToNull(in.email()) != null, "Customer identity required");
-    cm.applyUpdate(e, in);
-    return cm.toDto(e, true);
+    cm.applyUpdate(customer, in);
+    return cm.toDto(customer, true);
+  }
+
+  @Transactional(readOnly = true)
+  public VehicleCatalogDTO vehicleCatalog() {
+    var makes = vehicles.findVehicleCatalog().stream().map(make -> {
+      String path = make.getIcon() == null ? null : "/vehicle-makes/" + make.getIcon();
+      if (path != null && !new ClassPathResource("static" + path).exists()) path = null;
+      return new VehicleCatalogDTO.Make(make.getName(), path, List.of(make.getAliases()), List.of(make.getModels()));
+    }).toList();
+    return new VehicleCatalogDTO(makes);
   }
 
   public PageDTO<VehicleDTO> vehicles(long g, String search, Long customerId, int p, int size) {
@@ -88,32 +96,26 @@ public class ProfileService {
     return vm.toDto(vehicle, customers);
   }
 
-  private void vehicleIdentity(VehicleEntity e) {
-    require(e.getRegNumberNormalized() != null || e.getVin() != null || (e.getMake() != null && e.getModel() != null), "Minimal vehicle identity required");
-    if (e.getRegNumberNormalized() != null)
-      conflict(vehicles.findByGarageIdAndRegCountryAndRegNumberNormalized(e.getGarageId(), e.getRegCountry(), e.getRegNumberNormalized()).filter(v -> !Objects.equals(e.getId(), v.getId())).isEmpty(), "Vehicle registration already exists");
-    if (e.getVin() != null)
-      conflict(vehicles.findByGarageIdAndVin(e.getGarageId(), e.getVin()).filter(v -> !Objects.equals(e.getId(), v.getId())).isEmpty(), "VIN already exists");
+  private void vehicleIdentity(VehicleEntity vehicle) {
+    require(vehicle.getRegNumberNormalized() != null || vehicle.getVin() != null || (vehicle.getMake() != null && vehicle.getModel() != null), "Minimal vehicle identity required");
+    if (vehicle.getRegNumberNormalized() != null)
+      conflict(vehicles.findByGarageIdAndRegCountryAndRegNumberNormalized(vehicle.getGarageId(), vehicle.getRegCountry(), vehicle.getRegNumberNormalized()).filter(v -> !Objects.equals(vehicle.getId(), v.getId())).isEmpty(), "Vehicle registration already exists");
+    if (vehicle.getVin() != null)
+      conflict(vehicles.findByGarageIdAndVin(vehicle.getGarageId(), vehicle.getVin()).filter(v -> !Objects.equals(vehicle.getId(), v.getId())).isEmpty(), "VIN already exists");
   }
 
   public VehicleEntity createVehicle(long g, VehicleDTO in) {
     garages.lockOrThrow(g);
-    VehicleEntity e = vm.fromCreate(g, in);
-    vehicleIdentity(e);
-    vehicles.saveAndFlush(e);
-    replaceLinks(g, e.getId(), in.customers());
-    return e;
-  }
-
-  public VehicleDTO create(long g, VehicleDTO in) {
-    return vehicle(g, createVehicle(g, in).getId());
+    VehicleEntity vehicle = vm.fromCreate(g, in);
+    vehicleIdentity(vehicle);
+    return vehicles.saveAndFlush(vehicle);
   }
 
   public VehicleDTO update(long g, long id, VehicleDTO in) {
     garages.lockOrThrow(g);
-    VehicleEntity e = vehicles.getOrThrow(g, id);
-    vm.applyUpdate(e, in);
-    vehicleIdentity(e);
+    VehicleEntity vehicle = vehicles.getOrThrow(g, id);
+    vm.applyUpdate(vehicle, in);
+    vehicleIdentity(vehicle);
     replaceLinks(g, id, in.customers());
     return vehicle(g, id);
   }
@@ -150,24 +152,24 @@ public class ProfileService {
     return catalog.filter(g, category, active != null, Boolean.TRUE.equals(active), TextUtils.likePattern(search)).stream().map(sm::toDto).toList();
   }
 
-  private void serviceValid(GarageServiceEntity e) {
-    require(e.getName() != null && e.getPricingType() != null, "Name and pricing type required");
-    require((e.getPricingType() != PricingType.FIXED && e.getPricingType() != PricingType.FROM) || e.getDefaultPriceCents() != null, "Price required");
-    require(!Boolean.TRUE.equals(e.getBookableOnline()) || (Boolean.TRUE.equals(e.getActive()) && Boolean.TRUE.equals(e.getVisibleOnline())), "Bookable requires active and visible");
+  private void serviceValid(GarageServiceEntity garageService) {
+    require(garageService.getName() != null && garageService.getPricingType() != null, "Name and pricing type required");
+    require((garageService.getPricingType() != PricingType.FIXED && garageService.getPricingType() != PricingType.FROM) || garageService.getDefaultPriceCents() != null, "Price required");
+    require(!Boolean.TRUE.equals(garageService.getBookableOnline()) || (Boolean.TRUE.equals(garageService.getActive()) && Boolean.TRUE.equals(garageService.getVisibleOnline())), "Bookable requires active and visible");
   }
 
   public ServiceDTO create(long g, ServiceDTO in) {
     garages.lockOrThrow(g);
-    GarageServiceEntity e = sm.fromUpsert(g, in);
-    serviceValid(e);
-    return sm.toDto(catalog.saveAndFlush(e));
+    GarageServiceEntity garageService = sm.fromUpsert(g, in);
+    serviceValid(garageService);
+    return sm.toDto(catalog.saveAndFlush(garageService));
   }
 
   public ServiceDTO update(long g, long id, ServiceDTO in) {
     garages.lockOrThrow(g);
-    GarageServiceEntity e = catalog.getOrThrow(g, id);
-    sm.applyUpsert(e, in);
-    serviceValid(e);
-    return sm.toDto(e);
+    GarageServiceEntity garageService = catalog.getOrThrow(g, id);
+    sm.applyUpsert(garageService, in);
+    serviceValid(garageService);
+    return sm.toDto(garageService);
   }
 }

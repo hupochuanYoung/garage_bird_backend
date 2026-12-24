@@ -43,16 +43,16 @@ public class QuoteMapper {
   }
 
   public QuoteItemEntity fromItemInput(Long garageId, Long quoteId, QuoteItemDTO in, int sortOrder) {
-    QuoteItemEntity i = new QuoteItemEntity();
-    i.setGarageId(garageId);
-    i.setQuoteId(quoteId);
-    i.setServiceId(in.serviceId());
-    i.setDescription(TextUtils.trimToNull(in.description()));
-    i.setQuantityHundredths(in.quantityHundredths());
-    i.setUnit(in.unit());
-    i.setUnitPriceCents(in.unitPriceCents());
-    i.setVatRateBp(in.vatRateBp());
-    i.setSortOrder(sortOrder);
-    return i;
+    QuoteItemEntity quoteItem = new QuoteItemEntity();
+    quoteItem.setGarageId(garageId);
+    quoteItem.setQuoteId(quoteId);
+    quoteItem.setServiceId(in.serviceId());
+    quoteItem.setDescription(TextUtils.trimToNull(in.description()));
+    quoteItem.setQuantityHundredths(in.quantityHundredths());
+    quoteItem.setUnit(in.unit());
+    quoteItem.setUnitPriceCents(in.unitPriceCents());
+    quoteItem.setVatRateBp(in.vatRateBp());
+    quoteItem.setSortOrder(sortOrder);
+    return quoteItem;
   }
 }

@@ -16,6 +16,27 @@ import java.util.Optional;
 
 public interface JobRepository extends TenantRepository<JobEntity> {
 
+  interface LookupPair {
+    Long getSourceId();
+    Long getRelatedId();
+  }
+
+  // An active link without a visit sorts after vehicles/customers seen on a job.
+  @Query(value = """
+      SELECT CASE WHEN :byVehicle THEN vehicle_id ELSE customer_id END AS "sourceId",
+             CASE WHEN :byVehicle THEN customer_id ELSE vehicle_id END AS "relatedId"
+      FROM (
+        SELECT customer_id, vehicle_id, created_at AS visited FROM job WHERE garage_id = :garageId
+        UNION ALL
+        SELECT customer_id, vehicle_id, NULL FROM customer_vehicle
+        WHERE garage_id = :garageId AND ended_at IS NULL
+      ) pairs
+      WHERE (CASE WHEN :byVehicle THEN vehicle_id ELSE customer_id END) IN (:ids)
+      GROUP BY 1, 2 ORDER BY max(visited) DESC NULLS LAST, 2
+      """, nativeQuery = true)
+  List<LookupPair> findLookupPairs(@Param("garageId") long garageId, @Param("ids") List<Long> ids,
+                                   @Param("byVehicle") boolean byVehicle);
+
   List<JobEntity> findByGarageIdAndScheduledDateAndStageInOrderByIdDesc(
     Long garageId, LocalDate date, Collection<JobStage> stages);
 

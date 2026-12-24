@@ -34,12 +34,12 @@ public class JobMapper {
   }
 
   public JobItemEntity fromItemInput(Long garageId, Long jobId, JobItemDTO in, int sortOrder) {
-    JobItemEntity i = new JobItemEntity();
-    i.setGarageId(garageId);
-    i.setJobId(jobId);
-    applyItemInput(i, in);
-    i.setSortOrder(sortOrder);
-    return i;
+    JobItemEntity jobItem = new JobItemEntity();
+    jobItem.setGarageId(garageId);
+    jobItem.setJobId(jobId);
+    applyItemInput(jobItem, in);
+    jobItem.setSortOrder(sortOrder);
+    return jobItem;
   }
 
   /**

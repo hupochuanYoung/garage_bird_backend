@@ -5,7 +5,6 @@ import com.tothemoon.dto.common.PageDTO;
 import com.tothemoon.dto.customer.CustomerDTO;
 import com.tothemoon.service.ProfileService;
 import jakarta.validation.Valid;
-import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.*;
 
 @RestController
@@ -27,13 +26,6 @@ public class CustomerController {
   @RequireStaff
   public CustomerDTO get(@PathVariable long garageId, @PathVariable long id) {
     return service.customer(garageId, id);
-  }
-
-  @PostMapping("")
-  @ResponseStatus(HttpStatus.CREATED)
-  @RequireStaff
-  public CustomerDTO create(@PathVariable long garageId, @Valid @RequestBody CustomerDTO in) {
-    return service.create(garageId, in);
   }
 
   @PutMapping("/{id}")

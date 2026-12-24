@@ -29,6 +29,12 @@ public class JobController {
     return service.jobs(garageId, date, from, to, stage, customerId, vehicleId, search, page, size);
   }
 
+  @GetMapping("/lookup")
+  @RequireStaff
+  public JobLookupDTO lookup(@PathVariable long garageId, @RequestParam JobLookupDTO.Field type, @RequestParam String q) {
+    return service.lookup(garageId, type, q);
+  }
+
   @GetMapping("/board")
   @RequireStaff
   public JobBoardDTO board(@PathVariable long garageId, @RequestParam LocalDate date,

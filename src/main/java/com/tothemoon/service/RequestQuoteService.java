@@ -158,19 +158,19 @@ public class RequestQuoteService {
     require(in.vehicle() != null, "Vehicle information required");
     require(in.type() != RequestType.BOOKING || in.preferredDate() != null && in.preferredBucket() != null, "Preferred booking date and bucket required");
     require(in.items() != null && !in.items().isEmpty() || TextUtils.trimToNull(in.customerNote()) != null, "Describe the work");
-    RequestEntity r = new RequestEntity();
-    r.setGarageId(g);
-    r.setRequestNumber("R-" + UUID.randomUUID());
-    r.setType(in.type());
-    r.setSource(publicView ? RequestSource.WEBSITE : source);
-    r.setStatus(RequestStatus.PENDING);
-    r.setCustomerSnapshotJson(snapshot(in.customer()));
-    r.setVehicleSnapshotJson(snapshot(in.vehicle()));
-    r.setContactChannel(in.contactChannel());
-    r.setPreferredDate(in.preferredDate());
-    r.setPreferredBucket(in.preferredBucket());
-    r.setCustomerNote(in.customerNote());
-    requestRepo.saveAndFlush(r);
+    RequestEntity request = new RequestEntity();
+    request.setGarageId(g);
+    request.setRequestNumber("R-" + UUID.randomUUID());
+    request.setType(in.type());
+    request.setSource(publicView ? RequestSource.WEBSITE : source);
+    request.setStatus(RequestStatus.PENDING);
+    request.setCustomerSnapshotJson(snapshot(in.customer()));
+    request.setVehicleSnapshotJson(snapshot(in.vehicle()));
+    request.setContactChannel(in.contactChannel());
+    request.setPreferredDate(in.preferredDate());
+    request.setPreferredBucket(in.preferredBucket());
+    request.setCustomerNote(in.customerNote());
+    requestRepo.saveAndFlush(request);
     int order = 0;
     for (var item : in.items() == null ? List.<RequestDTO.RequestItemDTO>of() : in.items()) {
       String desc = TextUtils.trimToNull(item.description());
@@ -181,9 +181,9 @@ public class RequestQuoteService {
         if (desc == null) desc = svc.getName();
       }
       require(desc != null, "Item description required");
-      requestItemRepo.saveAndFlush(rm.fromItemInput(g, r.getId(), item, desc, order++));
+      requestItemRepo.saveAndFlush(rm.fromItemInput(g, request.getId(), item, desc, order++));
     }
-    return requestDto(r, true);
+    return requestDto(request, true);
   }
 
   public PublicRequestReceiptDTO submitPublic(long g, RequestDTO in) {
@@ -252,13 +252,13 @@ public class RequestQuoteService {
     var r = requestRepo.getOrThrow(g, requestId);
     conflict(r.isOpen(), "Request not open");
     conflict(qr.findByGarageIdAndRequestId(g, requestId).isEmpty(), "Request already has a quote; edit it instead");
-    var q = new QuoteEntity();
-    q.setGarageId(g);
-    q.setRequestId(requestId);
-    q.setQuoteNumber("Q-" + UUID.randomUUID());
-    q.setCurrency(garage.getCurrency());
-    qr.saveAndFlush(q);
-    return saveQuote(r, q, in, publish);
+    var quote = new QuoteEntity();
+    quote.setGarageId(g);
+    quote.setRequestId(requestId);
+    quote.setQuoteNumber("Q-" + UUID.randomUUID());
+    quote.setCurrency(garage.getCurrency());
+    qr.saveAndFlush(quote);
+    return saveQuote(r, quote, in, publish);
   }
 
   public QuoteDTO updateQuote(long g, long id, QuoteDTO in, boolean publish) {

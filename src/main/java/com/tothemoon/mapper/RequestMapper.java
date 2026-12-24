@@ -26,16 +26,16 @@ public class RequestMapper {
 
   public RequestItemEntity fromItemInput(
     Long garageId, Long requestId, RequestItemDTO in, String resolvedDescription, int sortOrder) {
-    RequestItemEntity i = new RequestItemEntity();
-    i.setGarageId(garageId);
-    i.setRequestId(requestId);
-    i.setServiceId(in.serviceId());
+    RequestItemEntity requestItem = new RequestItemEntity();
+    requestItem.setGarageId(garageId);
+    requestItem.setRequestId(requestId);
+    requestItem.setServiceId(in.serviceId());
     // description is a snapshot: the service layer resolves it from the catalog for catalog items
-    i.setDescription(resolvedDescription);
-    i.setQuantityHundredths(in.quantityHundredths() == null ? 100 : in.quantityHundredths());
-    i.setNote(TextUtils.trimToNull(in.note()));
-    i.setSortOrder(sortOrder);
-    return i;
+    requestItem.setDescription(resolvedDescription);
+    requestItem.setQuantityHundredths(in.quantityHundredths() == null ? 100 : in.quantityHundredths());
+    requestItem.setNote(TextUtils.trimToNull(in.note()));
+    requestItem.setSortOrder(sortOrder);
+    return requestItem;
   }
 
   public RequestDTO toDto(RequestEntity r, List<RequestItemEntity> items, Map<Long, Integer> rates, QuoteEntity latest, boolean acceptedWithoutJob, boolean detail) {
