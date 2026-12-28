@@ -2,37 +2,39 @@
 
 Java 17 · Spring Boot 3.4.1 · JPA · PostgreSQL · Flyway。V7 是业务契约版本，HTTP 前缀沿用 `/api/v1`。仅面向全新开发库。
 
+> **V7 设计修订 · 待实现**　本次修订定义有效客户匹配、选定客户后的资料更新、建单时的关联选项、车辆归档、档案归档校验及相应查询规则。下文接口和内嵌 DDL 描述目标契约。当前代码、Flyway 和独立 SQL 尚未同步这些增量。§2.9 新增 6 个受限物理删除接口，目标接口数由 36 增至 42。
+
 ## 1. 变更与统计
 
 | 项目 | V6 重构前工作区 | V7 |
 |---|---:|---:|
-| HTTP 方法与路径组合 | 44 | 36 |
+| HTTP 方法与路径组合 | 44 | 42 |
 | 顶层 DTO | 22 | 22 |
 | 嵌套 record | 7 | 12 |
 | DTO 合计 | 29 | 34 |
 | Java enum 类型 | 23 | 20 |
 | Controller | 9 | 8 |
 | 业务 Service | 4 | 4 |
-| 业务表 | 14 | 16 |
+| 数据表（含字典与删除凭据） | 14 | 17 |
 
 按 controller 包的业务映射、dto 包的 record 和 enums 包的类型统计。V6 标题写作 32 个顶层 DTO 和 8 个子结构，与重构前源码不符。停业和车辆客户关联从独立 DTO 移入聚合，减少顶层类型，新增工单搜索与车辆字典结构。删除 RequestAction，保留能表达重发链接等非状态操作的 QuoteAction。
 
 | 业务 | 接口变化 | 前端使用方式 |
 |---|---|---|
 | Garage | 6 → 3 | 设置页一次读写基本资料、营业时间和停业日期。可用性按日期查询 |
-| Customer | 4 → 3 | 分页匹配，详情编辑，归档与恢复随资料更新 |
-| Vehicle | 7 → 4 | 车辆详情含客户关系，新增品牌车型字典查询 |
-| Garage Service | 4 → 3 | 目录列表已返回完整字段，直接编辑选中项，删除单项 GET |
-| Request | 4 → 4 | 录入、分页、详情、备注与关闭 |
-| Quotation | 5 → 5 | 单份报价、编辑发布、带证据的业务动作 |
-| Booking / Job | 7 → 8 | 资料与明细共用 PATCH，改期与阶段变更分别校验 |
+| Customer | 4 → 4 | 分页匹配，详情编辑，归档与恢复随资料更新，支持受限删除 |
+| Vehicle | 7 → 5 | 车辆详情含客户关系，新增品牌车型字典查询，支持受限删除 |
+| Garage Service | 4 → 4 | 目录列表已返回完整字段，直接编辑选中项，删除单项 GET，支持受限删除 |
+| Request | 4 → 5 | 录入、分页、详情、备注与关闭，支持受限删除 |
+| Quotation | 5 → 6 | 单份报价、编辑发布、带证据的业务动作，支持受限删除 |
+| Booking / Job | 7 → 9 | 资料与明细共用 PATCH，改期与阶段变更分别校验，支持受限删除 |
 | Dashboard | 1 → 1 | 保留一次读取，合并到 GarageController |
 | Portal | 6 → 5 | 接受和拒绝统一为一次决策操作 |
 | Invoice / User | 0 → 0 | 延续 V6 范围，工单保存最终价，员工身份由 CurrentUser 提供 |
 
 ## 2. HTTP 契约
 
-员工路径以 `/api/v1/garages/{garageId}` 开始，设置需要管理员，其余需要员工。公开路径以 `/api/v1/public` 开始。各表按业务分组，列出完整路径、作用和使用场景。无请求体用 — 表示。分页从 0 开始，默认每页 20 条，允许 1 至 100。日期采用 ISO 本地日期，时间点采用 ISO Instant。400 表示参数错误，404 表示资源缺失或不属于该车行，409 表示业务或数据冲突。公开接口按来源地址每实例每分钟 60 次，超限 429。
+员工路径以 `/api/v1/garages/{garageId}` 开始，设置需要管理员，其余需要员工。物理删除另须有当前车行的删除权限，权限不足返回 403。公开路径以 `/api/v1/public` 开始。各表按业务分组，列出完整路径、作用和使用场景。无请求体用 — 表示。分页从 0 开始，默认每页 20 条，允许 1 至 100。日期采用 ISO 本地日期，时间点采用 ISO Instant。400 表示参数错误，404 表示资源缺失或不属于该车行，409 表示业务或数据冲突。公开接口按来源地址每实例每分钟 60 次，超限 429。
 
 **开发环境限制**　AccessAspect 当前放行，CurrentUser 固定为 test 且具管理员权限。业务查询按车行隔离，跨表使用租户复合外键。上线前必须补齐真实身份和车行授权校验。
 
@@ -42,8 +44,8 @@ Java 17 · Spring Boot 3.4.1 · JPA · PostgreSQL · Flyway。V7 是业务契约
 
 | 方法 | 路径 | 作用 | 使用场景 | Query | Request DTO | Response DTO | 成功码 |
 |---|---|---|---|---|---|---|---|
-| GET | `/api/v1/garages/{garageId}/customers` | 分页搜索客户，按归档状态筛选 | 前台接听电话时按号码查找客户，核对同号记录后选择已有档案。 | search, archived, page, size | `—` | `PageDTO<CustomerDTO>` | 200 |
-| GET | `/api/v1/garages/{garageId}/customers/{id}` | 读取单个客户的完整资料 | 打开客户编辑页，加载联系方式、偏好和内部备注。 | — | `—` | `CustomerDTO` | 200 |
+| GET | `/api/v1/garages/{garageId}/customers` | 分页搜索客户，按归档状态筛选 | 默认只查有效客户。归档管理显式传 `archived=true`。 | search, archived, page, size | `—` | `PageDTO<CustomerDTO>` | 200 |
+| GET | `/api/v1/garages/{garageId}/customers/{id}` | 读取单个客户的完整资料 | 读取联系方式、偏好和内部备注。关联车辆通过车辆列表的 `customerId` 查询，维修历史通过工单列表的 `customerId` 查询。 | — | `—` | `CustomerDTO` | 200 |
 | PUT | `/api/v1/garages/{garageId}/customers/{id}` | 更新客户资料及归档状态 | 客户更换联系方式时保存修改，或传 `archived=true` 归档、`false` 恢复。 | — | `CustomerDTO` | `CustomerDTO` | 200 |
 
 ### 2.2 车行设置、可用性与看板
@@ -70,8 +72,8 @@ Java 17 · Spring Boot 3.4.1 · JPA · PostgreSQL · Flyway。V7 是业务契约
 | GET | `/api/v1/garages/{garageId}/jobs/board` | 单日排程看板，不分页 | JobBoardDTO 的 booked（BOOKED）、inProgress（IN_PROGRESS）、ready（READY）、collected（COLLECTED）均为 JobDTO 数组，保留原阶段，空列返回 []。dailyCounts 为时间轴中心前后各 10 天（含中心）四列合计，按日期映射到数量，缺省为 0。 | date 必填，timelineCenter 默认 date，均为 YYYY-MM-DD | `—` | `JobBoardDTO` | 200 |
 | GET | `/api/v1/garages/{garageId}/jobs` | 分页查询工单，支持日期、阶段、客户和车辆筛选 | 跨日搜索工单，车辆档案按 `vehicleId` 查询维修历史。 | date, from, to, stage, customerId, vehicleId, search, page, size | `—` | `PageDTO<JobDTO>` | 200 |
 | GET | `/api/v1/garages/{garageId}/jobs/{id}` | 读取工单快照、维修项目、金额和阶段记录 | 打开工单详情，核对维修进度、未定价项目和状态变更时间。 | — | `—` | `JobDTO` | 200 |
-| GET | `/api/v1/garages/{garageId}/jobs/lookup` | 建单搜索 | 每次按姓名、电话、车牌之一查找。 | type, q 均必填 | — | `JobLookupDTO` | 200 |
-| POST | `/api/v1/garages/{garageId}/jobs` | 创建预约工单或到店工单 | 电话预约用 `BOOKING`，现场直接接车用 `WALK_IN`。从请求转单时带上请求 ID，已有接受报价时还需指定该报价 ID。 | — | `CreateJobDTO` | `JobDTO` | 201/200 |
+| GET | `/api/v1/garages/{garageId}/jobs/lookup` | 建单搜索 | 按姓名、电话或车牌查找可建单档案，仅返回当前车行的有效档案，含嵌套候选。匹配规则见 §5.2.3。 | type, q 均必填 | — | `JobLookupDTO` | 200 |
+| POST | `/api/v1/garages/{garageId}/jobs` | 创建预约工单或到店工单 | 电话预约用 `BOOKING`，现场直接接车用 `WALK_IN`。从请求转单时带上请求 ID，已有接受报价时还需指定该报价 ID。先按 §5.2.3 确定客户并更新资料，再按 §5.2.1 处理 `linkVehicle` 和 `relationship`。 | — | `CreateJobDTO` | `JobDTO` | 201/200 |
 | PATCH | `/api/v1/garages/{garageId}/jobs/{id}` | 修改工单资料或同步完整项目列表 | 一次更新里程、预计工时、备注及明细，返回含最新计价的完整工单。 | — | `JobDTO` | `JobDTO` | 200 |
 | POST | `/api/v1/garages/{garageId}/jobs/{id}/reschedule` | 修改已预约工单的日期和时段 | 客户要求改期时，为 `BOOKED` 工单选择新时段，由服务端重新校验容量。 | — | `JobScheduleDTO` | `JobDTO` | 200 |
 | POST | `/api/v1/garages/{garageId}/jobs/{id}/stage` | 变更工单阶段并记录操作 | 取消时填写原因，完工后转为待取车。 | — | `JobStageDTO` | `JobDTO` | 200 |
@@ -110,9 +112,40 @@ Java 17 · Spring Boot 3.4.1 · JPA · PostgreSQL · Flyway。V7 是业务契约
 | 方法 | 路径 | 作用 | 使用场景 | Query | Request DTO | Response DTO | 成功码 |
 |---|---|---|---|---|---|---|---|
 | GET | `/api/v1/garages/{garageId}/vehicles/catalog` | 读取全局字典 | 员工建单时加载品牌、图标、别名与车型。 | — | — | `VehicleCatalogDTO` | 200 |
-| GET | `/api/v1/garages/{garageId}/vehicles` | 分页搜索车辆，可按关联客户筛选 | 接车时按车牌查找已有车辆，或按 `customerId` 列出客户关联的车辆。 | search, customerId, page, size | `—` | `PageDTO<VehicleDTO>` | 200 |
+| GET | `/api/v1/garages/{garageId}/vehicles` | 分页搜索车辆，可按关联客户筛选 | 接车时按车牌查找已有车辆，或按 `customerId` 列出当前有效关联的车辆。归档筛选见 §5.2.2。 | search, customerId, archived, page, size | `—` | `PageDTO<VehicleDTO>` | 200 |
 | GET | `/api/v1/garages/{garageId}/vehicles/{id}` | 读取车辆档案和当前客户关系 | 打开车辆详情，核对车主、驾驶人及最近一次登记的里程。 | — | `—` | `VehicleDTO` | 200 |
-| PUT | `/api/v1/garages/{garageId}/vehicles/{id}` | 更新车辆资料并按需同步客户关系 | 车辆过户时提交完整的新关系列表。省略 `customers` 保留原关系，传空数组结束全部关系。 | — | `VehicleDTO` | `VehicleDTO` | 200 |
+| PUT | `/api/v1/garages/{garageId}/vehicles/{id}` | 更新车辆资料、归档状态及客户关系 | `archived=true` 归档，`false` 恢复。车辆过户时提交完整的新关系列表。省略 `customers` 保留原关系，传空数组结束全部关系。 | — | `VehicleDTO` | `VehicleDTO` | 200 |
+
+### 2.9 受限物理删除（待实现）
+
+单条与批量共用集合路径，使用重复的查询参数 `ids`。请求与成功响应均无正文。归档、解除关联、关闭、取消和停用沿用原业务接口。删除条件见 §5.2.4。
+
+| 方法 | 路径 | 作用 | 使用场景 | Query | Request DTO | Response DTO | 成功码 |
+|---|---|---|---|---|---|---|---|
+| DELETE | `/api/v1/garages/{garageId}/customers` | 删除客户 | 无业务引用的误建客户 | ids | — | — | 204 |
+| DELETE | `/api/v1/garages/{garageId}/vehicles` | 删除车辆 | 无业务引用的误建车辆 | ids | — | — | 204 |
+| DELETE | `/api/v1/garages/{garageId}/requests` | 删除请求 | 垃圾、重复或误建请求及符合条件的草稿 | ids | — | — | 204 |
+| DELETE | `/api/v1/garages/{garageId}/quotes` | 删除报价草稿 | 从未发布的草稿，保留原请求 | ids | — | — | 204 |
+| DELETE | `/api/v1/garages/{garageId}/jobs` | 删除误建预约 | 直接创建且从未开展业务的预约 | ids | — | — | 204 |
+| DELETE | `/api/v1/garages/{garageId}/services` | 删除自定义服务 | 未被任何明细使用的目录项 | ids | — | — | 204 |
+
+```http
+DELETE /api/v1/garages/1/customers?ids=101
+DELETE /api/v1/garages/1/quotes?ids=201&ids=202
+```
+
+- 必须显式指定 1–100 个互不重复的正整数 ID。缺失、空值、重复、格式错误或超限返回 400。禁止按空条件或搜索条件直接清空列表。
+- 单次请求在同一事务内完成。校验权限后锁定车行，按 ID 升序锁定记录，检查全部目标和引用后再写入。任一 ID 不存在或不属于该车行，统一返回 404，不披露其他车行数据。成功后再次删除同一 ID 也返回 404。
+- 任一记录不满足删除条件或并发产生引用时返回 409，整批回滚。错误响应附加 `code` 和 `conflicts`，仅列出本车行的冲突记录。例如：
+
+```json
+{
+  "status": 409,
+  "code": "DELETE_CONFLICT",
+  "detail": "Some customers have business history.",
+  "conflicts": [{"id": 101, "reason": "HAS_JOBS"}]
+}
+```
 
 ## 3. DTO 字段字典
 
@@ -133,7 +166,7 @@ Java 17 · Spring Boot 3.4.1 · JPA · PostgreSQL · Flyway。V7 是业务契约
 | `GarageSettingsDTO` | `Long id` RO · `String name` · `String phone` · `String email` · `String addressLine1` · `String addressLine2` · `String city` · `String county` · `String eircode` · `String timezone` · `String currency` · `Long labourRateCents` · `BigDecimal latitude` · `BigDecimal longitude` · `Integer maxDailyCapacity` · `Integer leadTimeHours` · `Boolean active` · `List<BusinessHours> businessHours` · `List<Closure> closures` |
 | `GarageSettingsDTO.Closure` | `LocalDate startDate` · `LocalDate endDate` · `String reason` |
 | `GarageSettingsDTO.BusinessHours` | `Integer dayOfWeek` · `LocalTime openTime` · `LocalTime closeTime` |
-| `CreateJobDTO` | `JobCreateMode mode` · `Long requestId` · `Long acceptedQuoteId` · `Long customerId` · `Long vehicleId` · `CustomerDTO newCustomer` · `VehicleDTO newVehicle` · `ContactDTO customerChanges` · `LocalDate scheduledDate` · `BookingBucket scheduledBucket` · `List<JobItemDTO> items` · `Integer estimatedMinutes` · `Integer odometerValue` · `OdometerUnit odometerUnit` · `String customerNote` · `String internalNote` · `String overCapacityReason` · `Boolean allowOverCapacity` |
+| `CreateJobDTO` | `JobCreateMode mode` · `Long requestId` · `Long acceptedQuoteId` · `Long customerId` · `Long vehicleId` · `CustomerDTO newCustomer` · `Boolean confirmNewCustomer` · `VehicleDTO newVehicle` · `Boolean linkVehicle` · `VehicleRelationship relationship` · `ContactDTO customerChanges` · `LocalDate scheduledDate` · `BookingBucket scheduledBucket` · `List<JobItemDTO> items` · `Integer estimatedMinutes` · `Integer odometerValue` · `OdometerUnit odometerUnit` · `String customerNote` · `String internalNote` · `String overCapacityReason` · `Boolean allowOverCapacity` |
 | `PricingDTO` | `Long subtotalCents` RO · `Long vatTotalCents` RO · `Long totalCents` RO · `Long pricedItemsTotalCents` RO · `boolean priceIncomplete` RO · `List<VatBreakdownDTO> vatBreakdown` RO |
 | `PricingDTO.VatBreakdownDTO` | `int vatRateBp` RO · `long netCents` RO · `long vatCents` RO · `long grossCents` RO |
 | `JobDTO` | `Long id` RO · `Long requestId` RO · `Long quoteId` RO · `Long customerId` RO · `Long vehicleId` RO · `PricingDTO pricing` RO · `Long finalPriceCents` RO · `String jobNumber` RO · `String serviceSummary` RO · `String currency` RO · `String customerNote` · `String internalNote` · `String cancellationReason` RO · `ContactDTO customer` RO · `VehicleIdentityDTO vehicle` RO · `JobStage stage` RO · `LocalDate scheduledDate` RO · `BookingBucket scheduledBucket` RO · `Integer estimatedMinutes` · `Integer odometerValue` · `OdometerUnit odometerUnit` · `Long itemsVersion` · `List<JobItemDTO> items` · `List<JobStatusChangeDTO> timeline` RO |
@@ -148,13 +181,13 @@ Java 17 · Spring Boot 3.4.1 · JPA · PostgreSQL · Flyway。V7 是业务契约
 | `PublicQuoteDTO.PublicQuoteItemDTO` | `String description` · `Integer quantityHundredths` · `ItemUnit unit` · `Long unitPriceCents` · `Long lineTotalCents` · `Integer vatRateBp` · `Long lineVatCents` |
 | `PublicRequestReceiptDTO` | `boolean accepted` · `Instant submittedAt` |
 | `QuoteActionDTO` | `QuoteAction action` · `ContactChannel contactChannel` · `String reason` · `String note` |
-| `QuoteDTO` | `Long id` RO · `Long requestId` RO · `PricingDTO pricing` RO · `String quoteNumber` RO · `String currency` RO · `String customerNote` · `String decisionActor` RO · `String decisionNote` RO · `String cancellationReason` RO · `String shareUrl` RO · `QuoteStatus status` RO · `List<QuoteItemDTO> items` · `Instant validUntil` · `Instant createdAt` RO · `Instant publishedAt` RO · `Instant acceptedAt` RO · `Instant declinedAt` RO · `ContactChannel decisionChannel` RO |
+| `QuoteDTO` | `Long id` RO · `Long requestId` RO · `PricingDTO pricing` RO · `String quoteNumber` RO · `String currency` RO · `String customerNote` · `String decisionActor` RO · `String decisionNote` RO · `String cancellationReason` RO · `String shareUrl` RO · `QuoteStatus status` RO · `List<QuoteItemDTO> items` · `Instant validUntil` · `Instant createdAt` RO · `Instant publishedAt` RO · `Instant firstPublishedAt` RO · `Instant acceptedAt` RO · `Instant declinedAt` RO · `ContactChannel decisionChannel` RO |
 | `QuoteDTO.QuoteItemDTO` | `Long id` RO · `Long serviceId` · `Long unitPriceCents` · `Long lineTotalCents` RO · `Long lineVatCents` RO · `String description` · `Integer quantityHundredths` · `Integer vatRateBp` · `ItemUnit unit` |
 | `RequestDTO` | `Long id` RO · `Long customerId` RO · `Long vehicleId` RO · `Long latestQuoteId` RO · `Long latestQuoteTotalCents` RO · `String requestNumber` RO · `String displayStatus` RO · `String customerNote` · `String internalNote` RO · `RequestType type` · `RequestStatus status` RO · `RequestSource source` RO · `ContactChannel contactChannel` · `ContactDTO customer` · `VehicleIdentityDTO vehicle` · `List<RequestItemDTO> items` · `LocalDate preferredDate` · `BookingBucket preferredBucket` · `QuoteStatus latestQuoteStatus` RO · `Instant latestQuoteValidUntil` RO · `Instant createdAt` RO · `RequestClosedReason closedReason` RO |
 | `RequestDTO.RequestItemDTO` | `Long serviceId` · `String description` · `String note` · `Integer quantityHundredths` · `Integer defaultVatRateBp` RO |
 | `RequestUpdateDTO` | `RequestStatus status` · `RequestClosedReason closedReason` · `String internalNote` |
 | `ServiceDTO` | `Long id` RO · `Long defaultPriceCents` · `String name` · `String description` · `ServiceCategory category` · `ServiceOrigin origin` RO · `PricingType pricingType` · `ItemUnit unit` · `Integer defaultVatRateBp` · `Integer estimatedMinutes` · `Integer sortOrder` · `Boolean active` · `Boolean visibleOnline` · `Boolean bookableOnline` |
-| `VehicleDTO` | `Long id` RO · `String regNumber` · `String regCountry` · `String vin` · `String make` · `String model` · `String variant` · `String color` · `String internalNote` · `Integer year` · `Integer engineSizeCc` · `Integer lastOdometerValue` RO · `FuelType fuelType` · `Transmission transmission` · `OdometerUnit lastOdometerUnit` RO · `LocalDate nctDueDate` · `LocalDate lastServiceDate` · `List<CustomerLink> customers` |
+| `VehicleDTO` | `Long id` RO · `String regNumber` · `String regCountry` · `String vin` · `String make` · `String model` · `String variant` · `String color` · `String internalNote` · `Integer year` · `Integer engineSizeCc` · `Integer lastOdometerValue` RO · `FuelType fuelType` · `Transmission transmission` · `OdometerUnit lastOdometerUnit` RO · `LocalDate nctDueDate` · `LocalDate lastServiceDate` · `List<CustomerLink> customers` · `Boolean archived` · `Instant archivedAt` RO |
 | `VehicleDTO.CustomerLink` | `Long customerId` · `VehicleRelationship relationship` |
 
 
@@ -206,13 +239,100 @@ GET settings 返回按星期和开始时间排序的全部营业区间，以及�
 
 ### 5.2 客户、车辆、服务
 
-- 建单搜索 `type=NAME|PHONE|REG_NUMBER`。q 标准化后长度 1–160，姓名忽略大小写，手机号按数字匹配并处理本地前导 0，车牌忽略大小写、空格及连字符。精确匹配优先，最多 10 个主结果。姓名和手机号返回 customers，车牌返回 vehicles，另一数组为空。仅限当前车行，排除归档客户，不返回内部备注。车辆含 VIN（如有）。关联列表合并有效关系和历史工单，按最近建单时间排序去重，不限制建单组合。
-- 客户与车辆随 POST jobs 在同一事务内建档。customerId 与 newCustomer 二选一，vehicleId 与 newVehicle 二选一。禁止传 newVehicle.customers。选用 customerId 时可附加 customerChanges，例如 `{"customerId":12,"customerChanges":{"email":"","name":"Alex"}}`。省略或 null 保留该字段，空串清空。姓名、电话、邮箱长度上限依次为 160、32、254。先更新再生成快照，失败整体回滚，不修改旧快照。重复车牌或 VIN 返回 409。
+- 建单搜索 `type=NAME|PHONE|REG_NUMBER`。q 标准化后长度 1–160，姓名忽略大小写，手机号按数字匹配并处理本地前导 0，车牌忽略大小写、空格及连字符。精确匹配优先，最多 10 个主结果。姓名和手机号返回 customers，车牌返回 vehicles，另一数组为空。仅限当前车行，排除归档客户和归档车辆，不返回内部备注。车辆含 VIN（如有）。关联列表合并有效关系和历史工单，按最近建单时间排序去重，不限制建单组合。
+- 客户与车辆随 POST jobs 在同一事务内建档。customerId 与 newCustomer 二选一，vehicleId 与 newVehicle 二选一。禁止传 newVehicle.customers。客户选择、复用和更新见 §5.2.3。重复车牌或 VIN 返回 409。
 - 字典为输入建议，vehicle 保存文本，不关联字典。别名如 vw 映射 Volkswagen。品牌 SVG 或 PNG 放入 `src/main/resources/static/vehicle-makes/`，文件名见 vehicle_make.icon，API 在资源存在时返回相对路径，缺图时返回 null，界面使用通用图标。图标取自 [VehicleSpecs](https://github.com/vehiclespecs/brand-logos/tree/3f0929e70e0a9a2a502063edc4b3e5c0146cba74)，仅用于识别车辆品牌。文件名移除原有的 `-logo` 后缀。为兼容 Flutter，Volkswagen 的单分支 switch 改为 g，Land Rover、McLaren、Mercedes-Benz 的 CSS 类改用内联样式。仓库 MIT 许可不覆盖图标，详见[商标声明](src/main/resources/static/vehicle-makes/LICENSE.txt)。初始化数据来自 [DfT VEH0120 UK](https://www.gov.uk/government/statistical-data-sets/vehicle-licensing-statistics-data-files) 2026 Q2，按在用乘用车及轻型商用车的通用车型聚合，保留至少 200 辆的条目并补充 Opel 等车型。排量用非负整数 cc，纯电动留空。VIN 最长 17，注册国家最长 2，车牌最长 32，品牌、车型及版本最长 80，颜色最长 50。
 
 - 客户姓名、电话、邮箱至少一项有效。电话可共享。新客户不能归档。更新时 archived 为 true 归档，false 恢复，省略保持状态。archivedAt 由服务端生成。归档客户不能用于新工单。
 - 车辆至少有标准化车牌、VIN 或品牌与车型组合之一。按车行检查国家与标准化车牌组合和 VIN 唯一性。车辆详情返回当前 customers。提交该列表时按 customerId 同步，不允许重复、越租户或新增已归档客户。移除的关系写 ended_at，省略或 null 保留，空数组结束全部。工单联系人不自动成为车主。
 - 服务目录的 FIXED 和 FROM 需要价格，FREE 按零处理。允许在线预约必须启用并对外显示。新建来源固定 GARAGE_CUSTOM。请求、报价和实际维修条目各自保存历史，不回写目录。
+
+#### 5.2.1 客户、车辆与建单关联
+
+客户和车辆各自独立建档。一个客户可关联多辆车，一辆车也可关联多个客户。不同查询按以下规则取数。
+
+| 业务问题 | 数据来源与规则 |
+|---|---|
+| 现在关联了谁或哪些车？ | `customer_vehicle` 中同车行且 `ended_at IS NULL` 的关系。车辆详情的 `customers` 返回当前关联，反向查询使用 `GET /vehicles?customerId=…`。 |
+| 这次维修由谁送来哪辆车？ | `job.customer_id` 与 `job.vehicle_id` 分别必填，直接引用同一车行的两份档案。工单不保存 `customer_vehicle_id`，有效关系不是建单前提。 |
+| 谁曾送修过这辆车？ | 按 `vehicleId` 查询工单，按 `customerId` 分组。客户的维修车辆可反向查询。历史联系人包含仅本次送修者，排除已取消工单。实际完成次数只统计 `COLLECTED`。 |
+| 建单时推荐哪些对象？ | 合并当前关系和历史工单后去重。推荐结果不代表所有权，也不自动恢复已解除关系。 |
+
+直接预约、到店建单、请求转单和已接受报价转单共用以下规则。服务端先解析客户和车辆，再以同一车行下这两个 ID 检查关系记录。字段省略或传 `null` 均按默认处理。
+
+| 当前关系 | 省略 `linkVehicle` | `true` | `false` |
+|---|---|---|---|
+| 已有有效关联 | 复用 | 复用 | 保留已有关系 |
+| 从未关联 | 新建 | 新建 | 仅记录本次工单 |
+| 只有已结束的关联 | 仅记录本次工单 | 新建一条关系，保留旧记录的结束时间 | 仅记录本次工单 |
+
+- 新增关系时使用 `relationship`，省略时为 `UNKNOWN`。只有员工明确指定时才写入 `OWNER` 或 `DRIVER`。例如朋友代送可提交 `{"linkVehicle":false}`，确认重新关联可提交 `{"linkVehicle":true,"relationship":"DRIVER"}`。示例仅列关联字段。
+- `linkVehicle=false` 同时指定关系类型，或在已解除关系上仅提交类型而未明确重新关联，返回 400。已有有效关系时保留原类型，传入不同类型返回 409。修改类型或解除关系统一通过车辆 PUT 完成。
+- 解析幂等重试优先于写入，建单指纹包含客户选择、资料变更、确认新建标志和两个关联选项。重试命中原工单时直接返回，之后人工解除的关联也不会被重建。建单与车辆 PUT 按相同车行锁顺序串行校验，部分唯一索引 `uq_customer_vehicle_active` 保证同一对档案至多一条有效关系。
+- 客户及车辆建档、资料修改、关系写入、工单及快照、项目、阶段日志和请求转换在一个事务内完成。任一步失败整体回滚。取消工单不会解除长期关系。
+- 提交请求、起草或接受报价本身不触发自动建档或长期关联。只有实际转成工单时才执行上述建单规则。
+
+#### 5.2.2 归档、解除关联与删除边界
+
+| 对象 | 员工操作 | 约束与历史保留 |
+|---|---|---|
+| Customer、Vehicle | 通过各自 PUT 归档或恢复 | 存在 `BOOKED`、`IN_PROGRESS` 或 `READY` 工单时归档返回 409。已归档档案禁止用于新工单或新增关系。 |
+| CustomerVehicle | 通过车辆 PUT 解除或重新关联 | 解除时由服务端填写 `ended_at`。再次关联创建新行，历史工单仍指向原客户和车辆。 |
+| Request | 按 §6.1 关闭并记录原因 | 已转换请求保留与工单的关联。重复、垃圾或误建请求使用对应关闭原因。 |
+| Quote | 按 §6.2 取消 | 已发布或已有下游引用的报价保留。历史上发布过的报价即使回到草稿，也须保留。 |
+| Job | 按 §6.3 取消或恢复 | 保留客户、车辆、来源请求与报价、快照和阶段日志。恢复前重新校验档案可用性。 |
+
+客户列表省略 `archived` 或传 `false` 只查有效客户，传 `true` 仅查归档客户。车辆列表省略该参数查询全部，常规车辆列表显式传 `false`，归档列表传 `true`。归档时间由服务端生成，重复归档保留原时间，恢复清空时间，省略归档字段保持原状态。新档案禁止直接归档。归档车辆仍占用原车牌和 VIN 唯一键，重复建档时应提示恢复。
+
+归档保留关联和快照。档案详情返回完整的未结束关系，便于编辑时原样回传。常规关联展示和建单候选隐藏已归档对象，恢复后重新显示仍有效的关系。仅归档或恢复时省略 `customers`，避免误解除其他关系。历史工单查询不因档案归档或解除关联而遗漏记录。
+
+符合 §5.2.4 的误建或无效记录可通过 §2.9 物理删除。保留核心外键，禁止跨业务对象自动级联删除。
+
+#### 5.2.3 建单时识别和更新客户
+
+直接建单、请求转单及已接受报价转单共用以下规则。先处理幂等重试，再由服务端在建单事务内确定唯一的工单客户。员工无需执行 Merge，系统也不合并两份已有档案或迁移其历史记录。
+
+**已选客户。** 提交 `customerId` 后，该 ID 决定本次工单的客户。前端编辑姓名、电话或邮箱时保留 ID，将改动放入 `customerChanges`。后端按车行和 ID 校验并更新原档案。即使新电话与另一位客户相同，仍更新所选客户，不触发重新匹配、切换客户或新建档案。编辑其他档案字段使用 `PUT /customers/{id}`。
+
+- `customerChanges` 仅与 `customerId` 一起使用。字段省略或传 `null` 保留原值，空串清空。姓名、电话、邮箱最长分别为 160、32、254 个字符，更新后至少保留一项有效信息。非法组合或无有效信息返回 400。
+- 找不到该 ID 或客户属于其他车行时返回 404。员工选中后客户被归档，提交时返回 409，提示重新选择可用客户。禁止自动恢复、静默改用其他 ID 或自行建档。
+- 先更新档案，再用更新后的资料生成本次 Job 快照。建单失败时回滚此次更新。历史工单及原请求快照保持原值。
+
+例如，以下建单请求片段将客户 101 的电话更新为新号码，保留其姓名和邮箱。
+
+```json
+{
+  "customerId": 101,
+  "customerChanges": { "phone": "0879999999" }
+}
+```
+
+**未选客户。** 提交 `newCustomer` 时，服务端仅在当前车行的 `archived_at IS NULL` 客户中匹配。搜索建议可模糊匹配，自动复用只接受标准化后的精确匹配。姓名去首尾空格、合并连续空白并忽略大小写，电话沿用建单搜索的号码标准化规则，邮箱去首尾空格并忽略大小写。空值不参与匹配。
+
+| 有效客户匹配结果 | 处理 |
+|---|---|
+| 完整姓名和电话或完整姓名和邮箱同时一致，唯一命中，其他已提供信息无冲突 | 复用已有 ID。只补充档案中缺失的姓名、电话或邮箱。 |
+| 仅电话或邮箱相同、多个候选、不同联系方式指向不同客户，或已有资料与输入冲突 | 展示候选供员工选择。保存时仍未明确选择则返回 409，错误码 `CUSTOMER_MATCH_REQUIRED`，`candidateIds` 只包含本车行的有效客户 ID。 |
+| 仅姓名相同 | 提供搜索建议，允许新建。同名本身不足以自动复用。 |
+| 没有有效匹配，包括仅命中已归档客户 | 直接创建新客户。允许使用与归档档案相同的姓名、电话和邮箱。 |
+
+员工确认同号或同邮箱的是不同客户时，可随 `newCustomer` 提交 `confirmNewCustomer=true` 明确新建，默认值为 `false`。与 `customerId` 同时提交该标志返回 400。若选择已有客户，改用 `customerId` 提交修改。服务端在同一车行写锁内复查候选并建档，避免并发提交绕过匹配。电话和邮箱均不设置单字段唯一约束。
+
+**归档客户。** 日常业务按已删除处理。普通搜索、车牌反查、按历史工单推荐联系人及保存时的重复检查均排除归档客户。即使输入完全相同，也不提示存在归档档案、不要求恢复、不返回其候选 ID。新档案使用新 ID，原档案的车辆关系和业务历史保留在原 ID 下。只有显式档案管理操作可以恢复旧档案，恢复时不合并新旧记录。车辆仍按 §5.2.2 校验车牌与 VIN。
+
+#### 5.2.4 物理删除条件与事务边界
+
+| 目标 | 必须同时满足的条件 | 同一事务内的处理 |
+|---|---|---|
+| Customer、Vehicle | 没有任何 Request 或 Job 引用，含关闭或取消记录。仅剩误建的有效关联可清理，存在已结束的关系历史则拒绝 | 显式删除该档案对应的误建关联，再删除档案。保留另一侧的客户或车辆。普通归档只更新归档时间。 |
+| Request | 无工单、未转换，属于误录的 PENDING 请求，或已因 SPAM、DUPLICATE 关闭。若有报价，必须满足下一行所有条件 | 先删除符合条件的报价及其明细，再删除请求明细和请求。正常取消、拒绝及过期记录保留。 |
+| Quote | 当前为 DRAFT，`first_published_at IS NULL`，无工单、来源明细或其他下游引用，且可确认从未发布 | 删除报价明细和报价。单独删除时保留请求及其状态，查询时派生报价信息返回空值，符合建报价条件的请求可再次创建报价。 |
+| Job | 仅限直接误建的 BOOKED 预约，来源请求和报价 ID 均为空，阶段日志只有初始 BOOKED，所有明细均为 PENDING，无实际工时、领料、收款、开票或其他履约记录 | 先保留删除凭据，再删除预约明细、初始日志和预约。释放预约容量，保留客户、车辆及其关联。曾进入维修阶段后退回 BOOKED 也禁止删除。 |
+| Service | 车行自定义，未被任何请求、报价或工单明细引用 | 删除该目录项。已使用的服务通过现有 PUT 停用。 |
+
+- 外键按 §8 保留。先检查所有下游引用，再显式清理表内列出的从属数据，任何一步失败均回滚。清理客户或车辆前应向员工展示将移除的有效关联。有保留价值的关系使用归档或解除关联。
+- 409 冲突原因按实际情况返回 `HAS_REQUESTS`、`HAS_JOBS`、`HAS_LINK_HISTORY`、`QUOTE_PUBLISHED`、`INVALID_STATE`、`WORK_STARTED` 或 `RESOURCE_IN_USE`。不能确认从未发布或从未履约时拒绝删除。
+- 正常取消预约走阶段转换并保留工单。删除误建预约时，`deleted_job_key` 仅保留车行、原建单幂等键、工单号和删除时间。再次使用该键建单返回 409 `JOB_DELETED`。幂等键和独立编号机制就绪后方可开放工单删除。
 
 ## 6. 状态转换
 
@@ -251,7 +371,7 @@ flowchart TD
 
 ### 6.2 Quotation
 
-每个请求最多一份报价。首次 POST，之后 PUT 原 ID，报价编号保持不变，不保留历史明细。客户只需接受或拒绝。
+每个请求同时最多一份报价。首次成功发布时由服务端写入 `firstPublishedAt`，重发、取消和退回草稿均保留。历史发布状态不明的记录禁止物理删除。首次 POST，之后 PUT 原 ID，报价编号保持不变，不保留历史明细。客户只需接受或拒绝。
 
 ```mermaid
 flowchart LR
@@ -289,8 +409,8 @@ flowchart TD
     R -->|确认明细和费用后取车| F["COLLECTED · 已取车"]
 ```
 
-- 工单号 jobNumber 由服务端按车行独立递增生成，从 J-0001 开始，超过四位后继续递增。创建时持有车行写锁，统计所有阶段的数字工单号，取消不回收编号。旧 UUID 工单号保留且不参与序号计算。
-- BOOKING 初始 BOOKED，要求日期、时段及容量校验。WALK_IN 初始 IN_PROGRESS，不携带请求、报价或预约字段。客户和车辆各自选择已有 ID 或新建资料。请求转化复制已接受的报价项目，否则复制请求需求；已有已接受的报价时必须指定对应 acceptedQuoteId。直接建单要求非空项目。建单同时取消尚未接受的草稿或已发布报价，保存双快照及初始阶段日志。
+- 工单号 jobNumber 由服务端按车行独立递增生成，从 J-0001 开始，超过四位后继续递增。创建时持有车行写锁，先校验已删除工单的幂等键，再在事务内递增 `garage.last_job_sequence` 生成编号。初始化或导入样例时将计数器设为至少等于该车行已有最大数字序号。取消或删除不回收编号。旧 UUID 工单号保留且不参与序号计算。
+- BOOKING 初始 BOOKED，要求日期、时段及容量校验。WALK_IN 初始 IN_PROGRESS，不携带请求、报价或预约字段。客户和车辆各自选择已有 ID 或新建资料，关联写入遵循 §5.2.1。请求转化复制已接受的报价项目，否则复制请求需求；已有已接受的报价时必须指定对应 acceptedQuoteId。直接建单要求非空项目。建单同时取消尚未接受的草稿或已发布报价，保存双快照及初始阶段日志。
 - 同一车行内按请求 ID 或幂等键防重，输入指纹相同重试返回已有工单，冲突返回 409。已取消的工单仍保留请求关联。仅 BOOKED 可以改期，改期不生成阶段日志。
 - 沿用工作区的看板规则，任意不同阶段可跳转或回退，按目标阶段校验。同阶段重试无新日志。常规路径为 BOOKED → IN_PROGRESS → READY → COLLECTED。每次实际变更与操作者日志同事务。
 - 创建工单或 PATCH 工单资料时可成对提交 odometerValue 和 odometerUnit，同时更新工单及车辆。缺一项或里程为负返回 400，里程倒退或单位变化返回 409。阶段切换不修改里程。
@@ -394,7 +514,11 @@ GarageSettingsDTO.labourRateCents 为车行当前币种每小时含税人工费�
 
 请求保存提交时的联系方式和车辆描述。工单保存建单时的联系人和车辆快照。JSONB 使用 snake_case，含 schema_version 与 snapshot_at。历史不随档案修改，API 映射为限定字段的 DTO。
 
-开发阶段直接维护 [Flyway V1 初始化脚本](src/main/resources/db/migration/V1__init_schema.sql)，不维护旧库升级脚本。空库初始化可使用 Flyway 或[独立 PostgreSQL 脚本](GarageBirdBackend-V7.sql)，二选一。两种方式均包含 14 张业务表、2 张字典表和 77 条业务开发样例。测试数据另见 [JSON fixture](src/test/resources/garage-v7-fixture.json)。以下为完整建表、约束、外键与索引定义。
+- Request 的客户和车辆外键可以为空。转单回填 ID，保留提交时的两份快照。Quote 通过必填的 `request_id` 读取原始联系和车辆信息，报价金额和明细按 §6.2、§7 保存。
+- Job 在应用本次档案修改后独立生成两份快照。历史展示取当时的快照，跨工单检索使用稳定的档案 ID。归档、恢复、过户及解除关联都不重写快照。
+- 跨表引用使用含 `garage_id` 的复合外键。下列核心外键沿用 PostgreSQL 默认的 `NO ACTION`。快照不能替代外键，归档也不会清除快照中的个人资料。
+
+开发阶段直接维护 [Flyway V1 初始化脚本](src/main/resources/db/migration/V1__init_schema.sql)，不维护旧库升级脚本。空库初始化可使用 Flyway 或[独立 PostgreSQL 脚本](GarageBirdBackend-V7.sql)，二选一。两种方式均包含 14 张业务表、2 张字典表和 77 条业务开发样例。测试数据另见 [JSON fixture](src/test/resources/garage-v7-fixture.json)。以下为修订后的目标建表、约束、外键与索引定义，包含待落地的车辆归档、首次发布标记、车行工单序号和删除凭据，目标共 17 张表。
 
 ```sql
 
@@ -406,6 +530,7 @@ GRANT ALL ON SCHEMA public TO public;
 
 
 CREATE TABLE garage (
+  last_job_sequence bigint NOT NULL DEFAULT 0 CHECK (last_job_sequence >= 0),
   id bigint GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY,
   name varchar(160) NOT NULL,
   phone varchar(32),
@@ -544,6 +669,7 @@ CREATE TABLE vehicle (
   nct_due_date date,
   last_service_date date,
   internal_note text,
+  archived_at timestamptz,
   created_at timestamptz NOT NULL,
   updated_at timestamptz NOT NULL,
   CONSTRAINT uq_vehicle_tenant_id UNIQUE (garage_id, id),
@@ -648,6 +774,7 @@ CREATE TABLE quote (
   customer_note text,
   valid_until timestamptz,
   published_at timestamptz,
+  first_published_at timestamptz,
   decision_actor varchar(128),
   decision_channel varchar(40),
   decision_note text,
@@ -691,6 +818,15 @@ CREATE TABLE quote_item (
 );
 
 CREATE INDEX ix_quote_item_parent ON quote_item (garage_id, quote_id, sort_order);
+
+CREATE TABLE deleted_job_key (
+  garage_id bigint NOT NULL REFERENCES garage (id),
+  idempotency_key varchar(128) NOT NULL,
+  job_number varchar(48) NOT NULL,
+  deleted_at timestamptz NOT NULL,
+  PRIMARY KEY (garage_id, idempotency_key),
+  UNIQUE (garage_id, job_number)
+);
 
 CREATE TABLE job (
   id bigint GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY,
@@ -797,7 +933,7 @@ CREATE UNIQUE INDEX uq_quote_public_token ON quote (public_token_hash) WHERE pub
 
 ### 9.1 业务关系
 
-概览省略部分指向车行的外键。工单通过 `job_item.service_id` 关联服务目录，自定义项目和独立人工项目可以不关联目录。
+两张图中，`customer_vehicle` 记录可结束的档案关系，`job` 直接关联本次送修客户和车辆。两者没有直接外键。概览省略部分指向车行的外键。工单通过 `job_item.service_id` 关联服务目录，自定义项目和独立人工项目可以不关联目录。
 
 ```mermaid
 erDiagram
@@ -810,8 +946,8 @@ erDiagram
     garage ||..o{ vehicle : "车辆档案"
     garage ||..o{ request : "业务请求"
 
-    customer ||..o{ customer_vehicle : "关联记录"
-    vehicle ||..o{ customer_vehicle : "关联记录"
+    customer ||..o{ customer_vehicle : "长期关联记录"
+    vehicle ||..o{ customer_vehicle : "长期关联记录"
 
     customer |o..o{ request : "关联客户"
     vehicle |o..o{ request : "关联车辆"
@@ -824,8 +960,8 @@ erDiagram
 
     request |o..o| job : "转为工单"
     quote |o..o| job : "用于建单"
-    customer ||..o{ job : "工单客户"
-    vehicle ||..o{ job : "维修车辆"
+    customer ||..o{ job : "本次送修客户"
+    vehicle ||..o{ job : "本次维修车辆"
     job ||..o{ job_item : "维修明细"
     job ||..o{ job_status_change : "阶段日志"
     garage_service |o..o{ job_item : "目录服务"
@@ -854,6 +990,7 @@ erDiagram
     garage ||..o{ quote : "所属车行"
     garage ||..o{ quote_item : "所属车行"
     garage ||..o{ job : "所属车行"
+    garage ||--o{ deleted_job_key : "已删除预约的幂等凭据"
     garage ||..o{ job_item : "所属车行"
     garage ||..o{ job_status_change : "所属车行"
 
@@ -866,8 +1003,8 @@ erDiagram
     request ||..o| quote : "报价"
     quote ||..o{ quote_item : "报价明细"
     garage_service |o..o{ quote_item : "目录服务"
-    customer ||..o{ job : "工单客户"
-    vehicle ||..o{ job : "维修车辆"
+    customer ||..o{ job : "本次送修客户"
+    vehicle ||..o{ job : "本次维修车辆"
     request |o..o| job : "转为工单"
     quote |o..o| job : "用于建单"
     job ||..o{ job_item : "维修明细"
@@ -876,6 +1013,7 @@ erDiagram
     job ||..o{ job_status_change : "阶段日志"
 
     garage {
+        bigint last_job_sequence
         bigint id PK
         varchar name
         varchar phone
@@ -978,6 +1116,7 @@ erDiagram
         date nct_due_date
         date last_service_date
         text internal_note
+        timestamptz archived_at
         timestamptz created_at
         timestamptz updated_at
     }
@@ -1038,6 +1177,7 @@ erDiagram
         text customer_note
         timestamptz valid_until
         timestamptz published_at
+        timestamptz first_published_at
         varchar decision_actor
         varchar decision_channel
         text decision_note
@@ -1061,6 +1201,13 @@ erDiagram
         bigint unit_price_cents
         integer vat_rate_bp
         integer sort_order
+    }
+
+    deleted_job_key {
+        bigint garage_id PK, FK
+        varchar idempotency_key PK
+        varchar job_number
+        timestamptz deleted_at
     }
 
     job {
