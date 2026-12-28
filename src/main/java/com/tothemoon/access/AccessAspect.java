@@ -35,20 +35,20 @@ public class AccessAspect {
 
   private Object proceed(ProceedingJoinPoint call, boolean admin) throws Throwable {
     long garageId = garageId(call);
-    authorize(garageId, admin);
-    garages.getOrThrow(garageId);
     currentUser.set(CurrentUser.TEST_USER);
     try {
+      authorize(garageId, admin);
+      garages.getOrThrow(garageId);
       return call.proceed();
     } finally {
       currentUser.clear();
     }
   }
 
-  /**
-   * Phase 1: allow everything.
-   */
   private void authorize(long garageId, boolean admin) {
+    if (admin && !currentUser.isAdmin(garageId)) {
+      throw new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.FORBIDDEN);
+    }
   }
 
   private long garageId(ProceedingJoinPoint call) {

@@ -13,6 +13,8 @@ import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.*;
 
+import java.util.List;
+
 @RestController
 @RequestMapping("/api/v1/garages/{garageId}/requests")
 public class RequestController {
@@ -47,5 +49,12 @@ public class RequestController {
   @RequireStaff
   public RequestDTO update(@PathVariable long garageId, @PathVariable long id, @Valid @RequestBody RequestUpdateDTO requestUpdateDTO) {
     return service.updateRequest(garageId, id, requestUpdateDTO);
+  }
+
+  @DeleteMapping
+  @RequireGarageAdmin
+  @ResponseStatus(HttpStatus.NO_CONTENT)
+  public void delete(@PathVariable long garageId, @RequestParam List<Long> ids) {
+    service.deleteRequests(garageId, ids);
   }
 }

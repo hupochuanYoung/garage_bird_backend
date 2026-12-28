@@ -12,6 +12,9 @@ import java.util.Optional;
 
 public interface GarageRepository extends JpaRepository<GarageEntity, Long> {
 
+  @Query(value = "select set_config('garage.actor', :actor, true)", nativeQuery = true)
+  String bindAuditActor(@Param("actor") String actor);
+
   @Lock(LockModeType.PESSIMISTIC_WRITE)
   @Query("select g from GarageEntity g where g.id = :id")
   Optional<GarageEntity> findForUpdate(@Param("id") Long id);

@@ -10,6 +10,7 @@ import com.tothemoon.entity.CustomerVehicleEntity;
 import com.tothemoon.entity.GarageServiceEntity;
 import com.tothemoon.entity.VehicleEntity;
 import com.tothemoon.enums.PricingType;
+import com.tothemoon.enums.ServiceOrigin;
 import com.tothemoon.enums.VehicleRelationship;
 import com.tothemoon.enums.ServiceCategory;
 import com.tothemoon.mapper.CustomerMapper;
@@ -231,5 +232,48 @@ public class ProfileService {
     sm.applyUpsert(garageService, in);
     serviceValid(garageService);
     return sm.toDto(garageService);
+  }
+
+  public void deleteCustomers(long g, List<Long> ids) {
+    validateDeletionIds(ids);
+    garages.lockOrThrow(g);
+    var rows = customers.lockForDeletion(g, ids);
+    validateDeletionTargets(ids, rows);
+    var reasons = new HashMap<Long, String>();
+    customers.idsWithRequests(g, ids).forEach(id -> reasons.put(id, "HAS_REQUESTS"));
+    customers.idsWithJobs(g, ids).forEach(id -> reasons.putIfAbsent(id, "HAS_JOBS"));
+    customers.idsWithEndedLinks(g, ids).forEach(id -> reasons.putIfAbsent(id, "HAS_LINK_HISTORY"));
+    validateDeletionConflicts(reasons);
+    Instant now = Instant.now();
+    rows.forEach(row -> row.setDeletedAt(now));
+  }
+
+  public void deleteVehicles(long g, List<Long> ids) {
+    validateDeletionIds(ids);
+    garages.lockOrThrow(g);
+    var rows = vehicles.lockForDeletion(g, ids);
+    validateDeletionTargets(ids, rows);
+    var reasons = new HashMap<Long, String>();
+    vehicles.idsWithRequests(g, ids).forEach(id -> reasons.put(id, "HAS_REQUESTS"));
+    vehicles.idsWithJobs(g, ids).forEach(id -> reasons.putIfAbsent(id, "HAS_JOBS"));
+    vehicles.idsWithEndedLinks(g, ids).forEach(id -> reasons.putIfAbsent(id, "HAS_LINK_HISTORY"));
+    validateDeletionConflicts(reasons);
+    Instant now = Instant.now();
+    rows.forEach(row -> row.setDeletedAt(now));
+  }
+
+  public void deleteServices(long g, List<Long> ids) {
+    validateDeletionIds(ids);
+    garages.lockOrThrow(g);
+    var rows = catalog.lockForDeletion(g, ids);
+    validateDeletionTargets(ids, rows);
+    var reasons = new HashMap<Long, String>();
+    for (var entry : rows) {
+      if (entry.getOrigin() != ServiceOrigin.GARAGE_CUSTOM) reasons.put(entry.getId(), "INVALID_STATE");
+    }
+    catalog.referencedIds(g, ids).forEach(id -> reasons.putIfAbsent(id, "RESOURCE_IN_USE"));
+    validateDeletionConflicts(reasons);
+    Instant now = Instant.now();
+    rows.forEach(row -> row.setDeletedAt(now));
   }
 }

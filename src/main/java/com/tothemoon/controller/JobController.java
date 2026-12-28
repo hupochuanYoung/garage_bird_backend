@@ -7,6 +7,7 @@ import com.tothemoon.enums.JobStage;
 import com.tothemoon.service.JobService;
 import jakarta.validation.Valid;
 import org.springframework.http.ResponseEntity;
+import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.*;
 
 import java.time.LocalDate;
@@ -71,5 +72,12 @@ public class JobController {
   @RequireStaff
   public JobDTO stage(@PathVariable long garageId, @PathVariable long id, @Valid @RequestBody JobStageDTO in) {
     return service.stage(garageId, id, in, user.name(), user.isAdmin(garageId));
+  }
+
+  @DeleteMapping
+  @RequireGarageAdmin
+  @ResponseStatus(HttpStatus.NO_CONTENT)
+  public void delete(@PathVariable long garageId, @RequestParam List<Long> ids) {
+    service.deleteJobs(garageId, ids);
   }
 }

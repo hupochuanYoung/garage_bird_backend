@@ -12,6 +12,7 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 import java.time.Instant;
+import java.util.List;
 import java.util.Optional;
 
 public interface RequestRepository extends TenantRepository<RequestEntity> {
@@ -44,4 +45,13 @@ public interface RequestRepository extends TenantRepository<RequestEntity> {
                              @Param("awaitingBooking") Boolean awaitingBooking, @Param("accepted") QuoteStatus accepted,
                              @Param("pattern") String pattern,
       @Param("createdFrom") Instant createdFrom, @Param("createdBefore") Instant createdBefore, Pageable pageable);
+
+  @Lock(LockModeType.PESSIMISTIC_WRITE)
+  @Query("select e from RequestEntity e where e.garageId = :g and e.id in :ids and e.deletedAt is null order by e.id")
+  List<RequestEntity> lockForDeletion(@Param("g") long garageId, @Param("ids") List<Long> ids);
+
+  @Query(value = """
+      select distinct request_id from job where garage_id = :g and request_id in (:ids)
+      """, nativeQuery = true)
+  List<Long> idsWithJobs(@Param("g") long garageId, @Param("ids") List<Long> ids);
 }

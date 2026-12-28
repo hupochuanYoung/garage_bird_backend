@@ -63,4 +63,20 @@ public interface QuoteRepository extends TenantRepository<QuoteEntity> {
   Page<QuoteEntity> filter(@Param("garageId") Long garageId, @Param("requestId") Long requestId, @Param("status") QuoteStatus status,
                            @Param("published") QuoteStatus published, @Param("expired") QuoteStatus expired, @Param("now") Instant now,
       @Param("createdFrom") Instant createdFrom, @Param("createdBefore") Instant createdBefore, Pageable pageable);
+
+  @Lock(LockModeType.PESSIMISTIC_WRITE)
+  @Query("select e from QuoteEntity e where e.garageId = :g and e.id in :ids and e.deletedAt is null order by e.id")
+  List<QuoteEntity> lockForDeletion(@Param("g") long garageId, @Param("ids") List<Long> ids);
+
+  @Query(value = """
+      select distinct quote_id from job where garage_id = :g and quote_id in (:ids)
+      """, nativeQuery = true)
+  List<Long> idsWithJobs(@Param("g") long garageId, @Param("ids") List<Long> ids);
+
+  @Query(value = """
+      select distinct q.quote_id from quote_item q
+      join job_item j on j.garage_id = q.garage_id and j.quote_item_id = q.id
+      where q.garage_id = :g and q.quote_id in (:ids)
+      """, nativeQuery = true)
+  List<Long> idsWithJobItems(@Param("g") long garageId, @Param("ids") List<Long> ids);
 }

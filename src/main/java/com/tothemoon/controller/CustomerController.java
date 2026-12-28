@@ -5,7 +5,10 @@ import com.tothemoon.dto.common.PageDTO;
 import com.tothemoon.dto.customer.CustomerDTO;
 import com.tothemoon.service.ProfileService;
 import jakarta.validation.Valid;
+import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.*;
+
+import java.util.List;
 
 @RestController
 @RequestMapping("/api/v1/garages/{garageId}/customers")
@@ -36,5 +39,12 @@ public class CustomerController {
   @RequireStaff
   public CustomerDTO update(@PathVariable long garageId, @PathVariable long id, @Valid @RequestBody CustomerDTO in) {
     return service.update(garageId, id, in);
+  }
+
+  @DeleteMapping
+  @RequireGarageAdmin
+  @ResponseStatus(HttpStatus.NO_CONTENT)
+  public void delete(@PathVariable long garageId, @RequestParam List<Long> ids) {
+    service.deleteCustomers(garageId, ids);
   }
 }

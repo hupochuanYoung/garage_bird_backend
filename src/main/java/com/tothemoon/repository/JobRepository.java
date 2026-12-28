@@ -110,4 +110,20 @@ public interface JobRepository extends TenantRepository<JobEntity> {
   Page<JobEntity> filter(@Param("garageId") Long garageId, @Param("date") LocalDate date, @Param("from") LocalDate from, @Param("to") LocalDate to,
                          @Param("stages") Collection<JobStage> stages, @Param("customerId") Long customerId, @Param("vehicleId") Long vehicleId,
                          @Param("pattern") String pattern, Pageable pageable);
+
+  @Lock(LockModeType.PESSIMISTIC_WRITE)
+  @Query("select e from JobEntity e where e.garageId = :g and e.id in :ids and e.deletedAt is null order by e.id")
+  List<JobEntity> lockForDeletion(@Param("g") long garageId, @Param("ids") List<Long> ids);
+
+  @Query(value = """
+      select job_id from job_status_change where garage_id = :g and job_id in (:ids)
+      group by job_id having count(*) = 1 and bool_and(from_stage is null and to_stage = 'BOOKED')
+      """, nativeQuery = true)
+  List<Long> idsWithOnlyInitialBooking(@Param("g") long garageId, @Param("ids") List<Long> ids);
+
+  @Query(value = """
+      select distinct job_id from job_item
+      where garage_id = :g and job_id in (:ids) and status <> 'PENDING'
+      """, nativeQuery = true)
+  List<Long> idsWithNonPendingItems(@Param("g") long garageId, @Param("ids") List<Long> ids);
 }

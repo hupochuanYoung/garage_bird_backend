@@ -607,4 +607,25 @@ public class JobService {
 
   public record Creation(JobDTO job, boolean created) {
   }
+
+  public void deleteJobs(long g, List<Long> ids) {
+    validateDeletionIds(ids);
+    garages.lockOrThrow(g);
+    var rows = jobs.lockForDeletion(g, ids);
+    validateDeletionTargets(ids, rows);
+    var reasons = new HashMap<Long, String>();
+    var initial = new HashSet<>(jobs.idsWithOnlyInitialBooking(g, ids));
+    var touched = new HashSet<>(jobs.idsWithNonPendingItems(g, ids));
+    for (var job : rows) {
+      if (job.getStage() != JobStage.BOOKED || job.getRequestId() != null || job.getQuoteId() != null
+          || job.getIdempotencyKey() == null || job.getFinalPriceCents() != null) {
+        reasons.put(job.getId(), "INVALID_STATE");
+      } else if (!initial.contains(job.getId()) || touched.contains(job.getId())) {
+        reasons.put(job.getId(), "WORK_STARTED");
+      }
+    }
+    validateDeletionConflicts(reasons);
+    Instant now = Instant.now();
+    rows.forEach(row -> row.setDeletedAt(now));
+  }
 }

@@ -13,6 +13,8 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
+import java.util.List;
+
 @RestController
 @RequestMapping("/api/v1/garages/{garageId}")
 public class QuoteController {
@@ -58,5 +60,12 @@ public class QuoteController {
   @RequireStaff
   public ResponseEntity<QuoteDTO> action(@PathVariable long garageId, @PathVariable long id, @Valid @RequestBody QuoteActionDTO in) {
     return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(service.action(garageId, id, in, user.name()));
+  }
+
+  @DeleteMapping("/quotes")
+  @RequireGarageAdmin
+  @ResponseStatus(HttpStatus.NO_CONTENT)
+  public void delete(@PathVariable long garageId, @RequestParam List<Long> ids) {
+    service.deleteQuotes(garageId, ids);
   }
 }

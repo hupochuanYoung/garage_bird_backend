@@ -19,7 +19,10 @@ public class IntakeRulesTest extends TestCase {
   private <T> T repository(Class<T> type) {
     return type.cast(Proxy.newProxyInstance(type.getClassLoader(), new Class<?>[]{type},
         (proxy, method, args) -> switch (method.getName()) {
-          case "candidates" -> candidates;
+          case "lockOrThrow" -> new GarageEntity();
+          case "candidates", "lockForDeletion" -> candidates;
+          case "idsWithJobs", "idsWithRequests" -> List.of();
+          case "idsWithEndedLinks" -> history.stream().map(CustomerVehicleEntity::getCustomerId).toList();
           case "findByGarageIdAndCustomerIdAndVehicleId" -> history;
           case "saveAndFlush" -> {
             history.add((CustomerVehicleEntity) args[0]);
@@ -30,7 +33,7 @@ public class IntakeRulesTest extends TestCase {
   }
 
   private ProfileService profiles() {
-    return new ProfileService(null, repository(CustomerRepository.class), null,
+    return new ProfileService(repository(GarageRepository.class), repository(CustomerRepository.class), null,
         repository(CustomerVehicleRepository.class), null, new CustomerMapper(), null, null);
   }
 
@@ -90,5 +93,25 @@ public class IntakeRulesTest extends TestCase {
     line.setDeletedAt(null);
     line.setStatus(JobItemStatus.CANCELLED);
     assertNull(line.getDeletedAt());
+  }
+
+  public void testEndedRelationshipBlocksWholeCustomerBatch() {
+    var first = new CustomerEntity();
+    first.setId(1L);
+    var second = new CustomerEntity();
+    second.setId(2L);
+    candidates.addAll(List.of(first, second));
+    var link = new CustomerVehicleEntity();
+    link.setCustomerId(2L);
+    link.setEndedAt(Instant.EPOCH);
+    history.add(link);
+    try {
+      profiles().deleteCustomers(7, List.of(1L, 2L));
+      fail("Ended links must be retained");
+    } catch (BusinessConflict ex) {
+      assertEquals("DELETE_CONFLICT", ex.getBody().getProperties().get("code"));
+    }
+    assertNull(first.getDeletedAt());
+    assertNull(second.getDeletedAt());
   }
 }

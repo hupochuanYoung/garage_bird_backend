@@ -370,4 +370,57 @@ public class RequestQuoteService {
     var lines = quoteItems(garage.getId(), q.getId());
     return qm.toPublic(q, display, lines, price(lines));
   }
+
+  public void deleteRequests(long g, List<Long> ids) {
+    validateDeletionIds(ids);
+    garages.lockOrThrow(g);
+    var rows = requestRepo.lockForDeletion(g, ids);
+    validateDeletionTargets(ids, rows);
+    var reasons = new HashMap<Long, String>();
+    requestRepo.idsWithJobs(g, ids).forEach(id -> reasons.put(id, "HAS_JOBS"));
+    for (var request : rows) {
+      boolean junk = request.getStatus() == RequestStatus.CLOSED
+          && (request.getClosedReason() == RequestClosedReason.SPAM
+              || request.getClosedReason() == RequestClosedReason.DUPLICATE);
+      if (request.getStatus() != RequestStatus.PENDING && !junk) {
+        reasons.putIfAbsent(request.getId(), "INVALID_STATE");
+      }
+    }
+    // A linked draft must qualify independently, but only the request is marked.
+    var linked = qr.findByGarageIdAndRequestIdIn(g, ids);
+    var blocked = quoteDeletionConflicts(g, linked);
+    for (var quote : linked) {
+      String reason = blocked.get(quote.getId());
+      if (reason != null) reasons.putIfAbsent(quote.getRequestId(), reason);
+    }
+    validateDeletionConflicts(reasons);
+    Instant now = Instant.now();
+    rows.forEach(row -> row.setDeletedAt(now));
+  }
+
+  public void deleteQuotes(long g, List<Long> ids) {
+    validateDeletionIds(ids);
+    garages.lockOrThrow(g);
+    var rows = qr.lockForDeletion(g, ids);
+    validateDeletionTargets(ids, rows);
+    validateDeletionConflicts(quoteDeletionConflicts(g, rows));
+    Instant now = Instant.now();
+    rows.forEach(row -> row.setDeletedAt(now));
+  }
+
+  private Map<Long, String> quoteDeletionConflicts(long g, List<QuoteEntity> quotes) {
+    if (quotes.isEmpty()) return Map.of();
+    var reasons = new HashMap<Long, String>();
+    for (var quote : quotes) {
+      if (quote.getFirstPublishedAt() != null || quote.getPublishedAt() != null) {
+        reasons.put(quote.getId(), "QUOTE_PUBLISHED");
+      } else if (quote.getStatus() != QuoteStatus.DRAFT) {
+        reasons.put(quote.getId(), "INVALID_STATE");
+      }
+    }
+    var ids = quotes.stream().map(QuoteEntity::getId).toList();
+    qr.idsWithJobs(g, ids).forEach(id -> reasons.putIfAbsent(id, "HAS_JOBS"));
+    qr.idsWithJobItems(g, ids).forEach(id -> reasons.putIfAbsent(id, "RESOURCE_IN_USE"));
+    return reasons;
+  }
 }

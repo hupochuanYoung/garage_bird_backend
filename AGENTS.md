@@ -33,6 +33,15 @@
 - Validate business state transitions in the service layer.
 - Use transactional operations for aggregate updates.
 
+## Layering and file ownership
+
+- Extend the existing controller, aggregate service and repository first. Add a file only for a distinct responsibility that cannot reasonably fit an existing owner.
+- Keep HTTP routes and authorization declarations in the controller that owns the resource. Do not introduce a cross-resource controller or service for individual operations such as soft deletion.
+- Keep transaction boundaries, eligibility rules and conflict decisions in the owning service. Reuse Preconditions for shared input and batch checks.
+- Put all application SQL, JPQL, native queries, JDBC and persistence access in repositories. Controllers, services and aspects must not construct or execute query strings directly. Keep DDL and fixtures in database scripts.
+- For soft deletes, lock the garage and visible targets in deterministic order, validate the entire batch, then set only the requested records' deleted_at. Preserve lifecycle states, children, audit history and idempotency keys.
+- Extend existing module tests before creating operation-specific test classes.
+
 ## Database
 
 - Use PostgreSQL.

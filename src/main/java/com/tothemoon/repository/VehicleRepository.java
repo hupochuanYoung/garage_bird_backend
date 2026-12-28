@@ -3,6 +3,8 @@ package com.tothemoon.repository;
 import com.tothemoon.entity.VehicleEntity;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
+import jakarta.persistence.LockModeType;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
@@ -60,4 +62,26 @@ public interface VehicleRepository extends TenantRepository<VehicleEntity> {
     + " or v.regNumberNormalized like cast(:regPattern as string))"
     + " order by v.id")
   Page<VehicleEntity> filter(@Param("garageId") Long garageId, @Param("deleted") boolean deleted, @Param("customerId") Long customerId, @Param("pattern") String pattern, @Param("regPattern") String regPattern, Pageable pageable);
+
+  @Lock(LockModeType.PESSIMISTIC_WRITE)
+  @Query("select e from VehicleEntity e where e.garageId = :g and e.id in :ids and e.deletedAt is null order by e.id")
+  List<VehicleEntity> lockForDeletion(@Param("g") long garageId, @Param("ids") List<Long> ids);
+
+  @Query(value = """
+      select distinct vehicle_id from request
+      where garage_id = :g and vehicle_id in (:ids)
+      """, nativeQuery = true)
+  List<Long> idsWithRequests(@Param("g") long garageId, @Param("ids") List<Long> ids);
+
+  @Query(value = """
+      select distinct vehicle_id from job
+      where garage_id = :g and vehicle_id in (:ids)
+      """, nativeQuery = true)
+  List<Long> idsWithJobs(@Param("g") long garageId, @Param("ids") List<Long> ids);
+
+  @Query(value = """
+      select distinct vehicle_id from customer_vehicle
+      where garage_id = :g and vehicle_id in (:ids) and ended_at is not null
+      """, nativeQuery = true)
+  List<Long> idsWithEndedLinks(@Param("g") long garageId, @Param("ids") List<Long> ids);
 }

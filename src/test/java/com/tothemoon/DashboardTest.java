@@ -85,6 +85,9 @@ public class DashboardTest extends TestCase {
         }
         if (method.getName().equals("countCapacityUsed")) return 1L;
         if (method.getName().equals("lockOrThrow")) return garage;
+        if (method.getName().equals("lockForDeletion")) return jobs;
+        if (method.getName().equals("idsWithOnlyInitialBooking")) return List.of(42L);
+        if (method.getName().equals("idsWithNonPendingItems")) return List.of();
         if (type == JobRepository.class && method.getName().equals("getOrThrow"))
           return jobs.stream().filter(j -> args[1].equals(j.getId())).findFirst().orElseThrow();
         if (method.getName().equals("findByGarageIdAndScheduledDateAndStageInOrderByIdDesc")) {
@@ -542,5 +545,16 @@ public class DashboardTest extends TestCase {
     assertEquals(1, eastern.tomorrowBookingCount());
     assertEquals(2, eastern.notCheckedInCount());
     assertEquals(1, eastern.overdueArrivalCount());
+  }
+
+  public void testDeletingMistakenBookingPreservesStageAndKey() {
+    var booking = job(JobStage.BOOKED, LocalDate.now());
+    booking.setId(42L);
+    booking.setIdempotencyKey("book-42");
+    service.deleteJobs(GARAGE_ID, List.of(42L));
+    assertNotNull(booking.getDeletedAt());
+    assertEquals(JobStage.BOOKED, booking.getStage());
+    assertEquals("book-42", booking.getIdempotencyKey());
+    assertTrue(timeline.isEmpty());
   }
 }

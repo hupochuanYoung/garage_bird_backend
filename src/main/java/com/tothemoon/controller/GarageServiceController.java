@@ -37,4 +37,11 @@ public class GarageServiceController {
   public ServiceDTO update(@PathVariable long garageId, @PathVariable long id, @Valid @RequestBody ServiceDTO in) {
     return service.update(garageId, id, in);
   }
+
+  @DeleteMapping
+  @RequireGarageAdmin
+  @ResponseStatus(HttpStatus.NO_CONTENT)
+  public void delete(@PathVariable long garageId, @RequestParam List<Long> ids) {
+    service.deleteServices(garageId, ids);
+  }
 }
