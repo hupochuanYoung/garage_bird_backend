@@ -49,8 +49,8 @@ public class QuoteWorkflowTest extends TestCase {
         case "getOrThrow" -> type == RequestRepository.class ? request : quote;
         case "findByGarageIdAndRequestId" -> Optional.of(quote);
         case "existsByGarageIdAndRequestId" -> false;
-        case "findByGarageIdAndQuoteIdOrderBySortOrderAscIdAsc" -> List.copyOf(lines);
-        case "deleteAllAndFlush" -> { lines.clear(); yield null; }
+        case "findByGarageIdAndQuoteIdOrderBySortOrderAscIdAsc" -> lines.stream().filter(line -> line.getDeletedAt() == null).toList();
+        case "preservePublished" -> 1;
         case "saveAndFlush" -> { lines.add((QuoteItemEntity) args[0]); yield args[0]; }
         default -> throw new AssertionError(method);
       }));
@@ -121,6 +121,9 @@ public class QuoteWorkflowTest extends TestCase {
   public void testRepriceAndPublish() {
     var result = service.updateQuote(1, 3, edit, true);
     assertEquals("Q-3", result.quoteNumber());
+    assertNotNull(lines.get(0).getDeletedAt());
+    assertNotNull(result.firstPublishedAt());
+    assertNotNull(quote.getGarageSnapshotJson());
     assertEquals(1, result.items().size());
     assertEquals(12300L, result.pricing().totalCents().longValue());
     assertEquals(2300L, result.pricing().vatTotalCents().longValue());

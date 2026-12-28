@@ -15,6 +15,9 @@ import java.util.List;
 import java.util.Optional;
 
 public interface JobRepository extends TenantRepository<JobEntity> {
+  @Query(value = "select exists(select 1 from job where garage_id=:g and idempotency_key=:key and deleted_at is not null)", nativeQuery = true)
+  boolean wasDeleted(@Param("g") long garageId, @Param("key") String key);
+
 
   interface LookupPair {
     Long getSourceId();
@@ -26,7 +29,7 @@ public interface JobRepository extends TenantRepository<JobEntity> {
       SELECT CASE WHEN :byVehicle THEN vehicle_id ELSE customer_id END AS "sourceId",
              CASE WHEN :byVehicle THEN customer_id ELSE vehicle_id END AS "relatedId"
       FROM (
-        SELECT customer_id, vehicle_id, created_at AS visited FROM job WHERE garage_id = :garageId
+        SELECT customer_id, vehicle_id, created_at AS visited FROM job WHERE garage_id = :garageId AND deleted_at IS NULL
         UNION ALL
         SELECT customer_id, vehicle_id, NULL FROM customer_vehicle
         WHERE garage_id = :garageId AND ended_at IS NULL
@@ -59,12 +62,6 @@ public interface JobRepository extends TenantRepository<JobEntity> {
 
   Optional<JobEntity> findByGarageIdAndQuoteId(Long garageId, Long quoteId);
 
-  // The caller holds the garage write lock. Ignore legacy J-UUIDs and include cancelled jobs.
-  @Query(value = """
-    SELECT COALESCE(MAX(CAST(SUBSTRING(job_number FROM 3) AS bigint)), 0)
-    FROM job WHERE garage_id = :garageId AND job_number ~ '^J-[0-9]+$'
-    """, nativeQuery = true)
-  long highestJobSequence(@Param("garageId") Long garageId);
 
   Optional<JobEntity> findByGarageIdAndJobNumber(Long garageId, String jobNumber);
 
@@ -104,9 +101,9 @@ public interface JobRepository extends TenantRepository<JobEntity> {
     + " and (cast(:pattern as string) is null or lower(j.jobNumber) like cast(:pattern as string)"
     + " or lower(cast(j.customerSnapshotJson as String)) like cast(:pattern as string)"
     + " or lower(cast(j.vehicleSnapshotJson as String)) like cast(:pattern as string)"
-    + " or exists (select c.id from CustomerEntity c where c.garageId = j.garageId and c.id = j.customerId"
+    + " or exists (select c.id from CustomerEntity c where c.garageId = j.garageId and c.id = j.customerId and c.deletedAt is null"
     + " and (lower(c.name) like cast(:pattern as string) or c.phone like cast(:pattern as string)))"
-    + " or exists (select v.id from VehicleEntity v where v.garageId = j.garageId and v.id = j.vehicleId"
+    + " or exists (select v.id from VehicleEntity v where v.garageId = j.garageId and v.id = j.vehicleId and v.deletedAt is null"
     + " and (lower(v.regNumber) like cast(:pattern as string) or lower(v.make) like cast(:pattern as string)"
     + " or lower(v.model) like cast(:pattern as string))))"
     + " order by j.scheduledDate desc nulls last, j.id desc")

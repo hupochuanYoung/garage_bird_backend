@@ -18,7 +18,10 @@
       "lead_time_hours": 2,
       "is_active": true,
       "created_at": "2026-12-17T09:00:00Z",
-      "updated_at": "2026-12-17T09:00:00Z"
+      "updated_at": "2026-12-17T09:00:00Z",
+      "deleted_at": null,
+      "last_job_sequence": 4,
+      "labour_rate_cents": null
     },
     {
       "id": 2,
@@ -38,7 +41,10 @@
       "lead_time_hours": 2,
       "is_active": true,
       "created_at": "2026-12-17T09:00:00Z",
-      "updated_at": "2026-12-17T09:00:00Z"
+      "updated_at": "2026-12-17T09:00:00Z",
+      "deleted_at": null,
+      "last_job_sequence": 0,
+      "labour_rate_cents": null
     }
   ],
   "GARAGE_BUSINESS_HOURS": [
@@ -113,7 +119,8 @@
       "is_bookable_online": true,
       "sort_order": 1,
       "created_at": "2026-12-17T09:00:00Z",
-      "updated_at": "2026-12-17T09:00:00Z"
+      "updated_at": "2026-12-17T09:00:00Z",
+      "deleted_at": null
     },
     {
       "id": 2,
@@ -132,7 +139,8 @@
       "is_bookable_online": true,
       "sort_order": 2,
       "created_at": "2026-12-17T09:00:00Z",
-      "updated_at": "2026-12-17T09:00:00Z"
+      "updated_at": "2026-12-17T09:00:00Z",
+      "deleted_at": null
     },
     {
       "id": 3,
@@ -151,7 +159,8 @@
       "is_bookable_online": true,
       "sort_order": 3,
       "created_at": "2026-12-17T09:00:00Z",
-      "updated_at": "2026-12-17T09:00:00Z"
+      "updated_at": "2026-12-17T09:00:00Z",
+      "deleted_at": null
     },
     {
       "id": 4,
@@ -170,7 +179,8 @@
       "is_bookable_online": true,
       "sort_order": 4,
       "created_at": "2026-12-17T09:00:00Z",
-      "updated_at": "2026-12-17T09:00:00Z"
+      "updated_at": "2026-12-17T09:00:00Z",
+      "deleted_at": null
     },
     {
       "id": 5,
@@ -189,7 +199,8 @@
       "is_bookable_online": true,
       "sort_order": 5,
       "created_at": "2026-12-17T09:00:00Z",
-      "updated_at": "2026-12-17T09:00:00Z"
+      "updated_at": "2026-12-17T09:00:00Z",
+      "deleted_at": null
     }
   ],
   "CUSTOMER": [
@@ -201,9 +212,9 @@
       "email": null,
       "preferred_contact": "PHONE",
       "internal_note": null,
-      "archived_at": null,
       "created_at": "2025-12-17T09:00:00Z",
-      "updated_at": "2026-12-17T09:00:00Z"
+      "updated_at": "2026-12-17T09:00:00Z",
+      "deleted_at": null
     },
     {
       "id": 2,
@@ -213,9 +224,9 @@
       "email": null,
       "preferred_contact": "PHONE",
       "internal_note": null,
-      "archived_at": null,
       "created_at": "2025-12-17T09:00:00Z",
-      "updated_at": "2026-12-17T09:00:00Z"
+      "updated_at": "2026-12-17T09:00:00Z",
+      "deleted_at": null
     },
     {
       "id": 3,
@@ -225,9 +236,9 @@
       "email": null,
       "preferred_contact": "PHONE",
       "internal_note": null,
-      "archived_at": null,
       "created_at": "2025-12-17T09:00:00Z",
-      "updated_at": "2026-12-17T09:00:00Z"
+      "updated_at": "2026-12-17T09:00:00Z",
+      "deleted_at": null
     },
     {
       "id": 4,
@@ -237,9 +248,9 @@
       "email": null,
       "preferred_contact": null,
       "internal_note": null,
-      "archived_at": null,
       "created_at": "2026-12-17T09:00:00Z",
-      "updated_at": "2026-12-17T09:00:00Z"
+      "updated_at": "2026-12-17T09:00:00Z",
+      "deleted_at": null
     }
   ],
   "VEHICLE": [
@@ -264,7 +275,8 @@
       "last_service_date": "2026-12-17",
       "internal_note": null,
       "created_at": "2025-12-17T09:00:00Z",
-      "updated_at": "2026-12-17T11:50:00Z"
+      "updated_at": "2026-12-17T11:50:00Z",
+      "deleted_at": null
     },
     {
       "id": 2,
@@ -287,7 +299,8 @@
       "last_service_date": null,
       "internal_note": null,
       "created_at": "2026-12-17T09:00:00Z",
-      "updated_at": "2026-12-17T09:00:00Z"
+      "updated_at": "2026-12-17T09:00:00Z",
+      "deleted_at": null
     },
     {
       "id": 3,
@@ -310,7 +323,8 @@
       "last_service_date": null,
       "internal_note": null,
       "created_at": "2026-12-17T09:00:00Z",
-      "updated_at": "2026-12-17T09:00:00Z"
+      "updated_at": "2026-12-17T09:00:00Z",
+      "deleted_at": null
     }
   ],
   "CUSTOMER_VEHICLE": [
@@ -375,7 +389,8 @@
       "closed_at": null,
       "closed_reason": null,
       "created_at": "2026-12-17T08:00:00Z",
-      "updated_at": "2026-12-17T09:00:00Z"
+      "updated_at": "2026-12-17T09:00:00Z",
+      "deleted_at": null
     },
     {
       "id": 2,
@@ -409,7 +424,8 @@
       "closed_at": null,
       "closed_reason": null,
       "created_at": "2026-12-17T09:00:00Z",
-      "updated_at": "2026-12-17T09:00:00Z"
+      "updated_at": "2026-12-17T09:00:00Z",
+      "deleted_at": null
     },
     {
       "id": 3,
@@ -443,7 +459,8 @@
       "closed_at": null,
       "closed_reason": null,
       "created_at": "2026-12-17T09:00:00Z",
-      "updated_at": "2026-12-17T09:00:00Z"
+      "updated_at": "2026-12-17T09:00:00Z",
+      "deleted_at": null
     },
     {
       "id": 4,
@@ -496,7 +513,8 @@
       "closed_at": null,
       "closed_reason": null,
       "created_at": "2026-12-17T09:00:00Z",
-      "updated_at": "2026-12-17T10:05:00Z"
+      "updated_at": "2026-12-17T10:05:00Z",
+      "deleted_at": null
     },
     {
       "id": 5,
@@ -530,7 +548,8 @@
       "closed_at": "2026-12-17T12:00:00Z",
       "closed_reason": "DECLINED",
       "created_at": "2026-12-17T09:00:00Z",
-      "updated_at": "2026-12-17T12:00:00Z"
+      "updated_at": "2026-12-17T12:00:00Z",
+      "deleted_at": null
     },
     {
       "id": 6,
@@ -551,7 +570,8 @@
       "closed_at": "2026-12-17T09:00:00Z",
       "closed_reason": "SPAM",
       "created_at": "2026-12-17T09:00:00Z",
-      "updated_at": "2026-12-17T09:00:00Z"
+      "updated_at": "2026-12-17T09:00:00Z",
+      "deleted_at": null
     }
   ],
   "REQUEST_ITEM": [
@@ -563,7 +583,13 @@
       "description": "Front Brake Pads",
       "quantity_hundredths": 100,
       "note": null,
-      "sort_order": 1
+      "sort_order": 1,
+      "deleted_at": null,
+      "service_name": "Front Brake Pads",
+      "service_category": "BRAKES",
+      "pricing_type": "FROM",
+      "estimated_minutes": 90,
+      "unit": "SET"
     },
     {
       "id": 2,
@@ -573,7 +599,13 @@
       "description": "Diagnostics Scan",
       "quantity_hundredths": 100,
       "note": null,
-      "sort_order": 2
+      "sort_order": 2,
+      "deleted_at": null,
+      "service_name": "Diagnostics Scan",
+      "service_category": "DIAGNOSTICS",
+      "pricing_type": "FIXED",
+      "estimated_minutes": 45,
+      "unit": "JOB"
     },
     {
       "id": 3,
@@ -583,7 +615,13 @@
       "description": "Full Service",
       "quantity_hundredths": 100,
       "note": null,
-      "sort_order": 3
+      "sort_order": 3,
+      "deleted_at": null,
+      "service_name": "Full Service",
+      "service_category": "SERVICING",
+      "pricing_type": "FROM",
+      "estimated_minutes": 180,
+      "unit": "JOB"
     },
     {
       "id": 4,
@@ -593,7 +631,13 @@
       "description": "Check vibration",
       "quantity_hundredths": 100,
       "note": null,
-      "sort_order": 4
+      "sort_order": 4,
+      "deleted_at": null,
+      "service_name": null,
+      "service_category": null,
+      "pricing_type": null,
+      "estimated_minutes": null,
+      "unit": null
     },
     {
       "id": 5,
@@ -603,7 +647,13 @@
       "description": "Full Service",
       "quantity_hundredths": 100,
       "note": null,
-      "sort_order": 5
+      "sort_order": 5,
+      "deleted_at": null,
+      "service_name": "Full Service",
+      "service_category": "SERVICING",
+      "pricing_type": "FROM",
+      "estimated_minutes": 180,
+      "unit": "JOB"
     },
     {
       "id": 6,
@@ -613,7 +663,13 @@
       "description": "Full Service",
       "quantity_hundredths": 100,
       "note": null,
-      "sort_order": 6
+      "sort_order": 6,
+      "deleted_at": null,
+      "service_name": "Full Service",
+      "service_category": "SERVICING",
+      "pricing_type": "FROM",
+      "estimated_minutes": 180,
+      "unit": "JOB"
     },
     {
       "id": 7,
@@ -623,7 +679,13 @@
       "description": "Custom Alignment",
       "quantity_hundredths": 100,
       "note": null,
-      "sort_order": 7
+      "sort_order": 7,
+      "deleted_at": null,
+      "service_name": "Custom Alignment",
+      "service_category": "TYRES",
+      "pricing_type": "FIXED",
+      "estimated_minutes": 60,
+      "unit": "JOB"
     },
     {
       "id": 8,
@@ -633,7 +695,13 @@
       "description": "Rear Tyre",
       "quantity_hundredths": 200,
       "note": null,
-      "sort_order": 8
+      "sort_order": 8,
+      "deleted_at": null,
+      "service_name": "Rear Tyre",
+      "service_category": "TYRES",
+      "pricing_type": "FROM",
+      "estimated_minutes": 30,
+      "unit": "TYRE"
     }
   ],
   "QUOTE": [
@@ -659,7 +727,34 @@
       "decision_actor": null,
       "decision_channel": null,
       "decision_note": null,
-      "cancellation_reason": null
+      "cancellation_reason": null,
+      "deleted_at": null,
+      "garage_snapshot_json": {
+        "id": 1,
+        "name": "Example Auto Care",
+        "phone": null,
+        "email": "garage@example.invalid",
+        "currency": "EUR",
+        "timezone": "Europe/Dublin",
+        "schema_version": 1,
+        "snapshot_at": "2026-12-17T09:00:00Z"
+      },
+      "first_published_at": "2026-12-17T09:00:00Z",
+      "customer_snapshot_json": {
+        "schema_version": 1,
+        "snapshot_at": "2026-12-17T08:00:00Z",
+        "name": "Declan Ryan",
+        "phone": "+447700900004",
+        "email": null
+      },
+      "vehicle_snapshot_json": {
+        "schema_version": 1,
+        "snapshot_at": "2026-12-17T08:00:00Z",
+        "make": "Skoda",
+        "model": "Octavia",
+        "year": 2016,
+        "reg_country": "IE"
+      }
     },
     {
       "id": 3,
@@ -683,7 +778,34 @@
       "decision_actor": "PORTAL",
       "decision_channel": null,
       "decision_note": null,
-      "cancellation_reason": null
+      "cancellation_reason": null,
+      "deleted_at": null,
+      "garage_snapshot_json": {
+        "id": 1,
+        "name": "Example Auto Care",
+        "phone": null,
+        "email": "garage@example.invalid",
+        "currency": "EUR",
+        "timezone": "Europe/Dublin",
+        "schema_version": 1,
+        "snapshot_at": "2026-12-17T09:00:00Z"
+      },
+      "first_published_at": "2026-12-17T09:00:00Z",
+      "customer_snapshot_json": {
+        "schema_version": 1,
+        "snapshot_at": "2026-12-17T09:00:00Z",
+        "name": "Aoife Kelly",
+        "phone": "+447700900005",
+        "email": null
+      },
+      "vehicle_snapshot_json": {
+        "schema_version": 1,
+        "snapshot_at": "2026-12-17T09:00:00Z",
+        "make": "Toyota",
+        "model": "Corolla",
+        "year": 2019,
+        "reg_country": "IE"
+      }
     },
     {
       "id": 4,
@@ -707,7 +829,53 @@
       "decision_actor": "PORTAL",
       "decision_channel": null,
       "decision_note": null,
-      "cancellation_reason": null
+      "cancellation_reason": null,
+      "deleted_at": null,
+      "garage_snapshot_json": {
+        "id": 1,
+        "name": "Example Auto Care",
+        "phone": null,
+        "email": "garage@example.invalid",
+        "currency": "EUR",
+        "timezone": "Europe/Dublin",
+        "schema_version": 1,
+        "snapshot_at": "2026-12-17T09:00:00Z"
+      },
+      "first_published_at": "2026-12-17T09:00:00Z",
+      "customer_snapshot_json": {
+        "schema_version": 1,
+        "snapshot_at": "2026-12-17T09:00:00Z",
+        "id": 1,
+        "name": "Conor Walsh",
+        "phone": "+447700900001",
+        "email": null,
+        "preferred_contact": "PHONE"
+      },
+      "vehicle_snapshot_json": {
+        "schema_version": 1,
+        "snapshot_at": "2026-12-17T09:00:00Z",
+        "id": 2,
+        "garage_id": 1,
+        "reg_number": "LM21 ABC",
+        "reg_number_normalized": "LM21ABC",
+        "reg_country": "GB",
+        "vin": null,
+        "make": "BMW",
+        "model": "118i",
+        "variant": null,
+        "year": 2021,
+        "fuel_type": null,
+        "engine_size_cc": null,
+        "transmission": null,
+        "color": null,
+        "last_odometer_value": null,
+        "last_odometer_unit": null,
+        "nct_due_date": null,
+        "last_service_date": null,
+        "internal_note": null,
+        "created_at": "2026-12-17T09:00:00Z",
+        "updated_at": "2026-12-17T09:00:00Z"
+      }
     },
     {
       "id": 5,
@@ -731,7 +899,34 @@
       "decision_actor": "PORTAL",
       "decision_channel": null,
       "decision_note": null,
-      "cancellation_reason": null
+      "cancellation_reason": null,
+      "deleted_at": null,
+      "garage_snapshot_json": {
+        "id": 1,
+        "name": "Example Auto Care",
+        "phone": null,
+        "email": "garage@example.invalid",
+        "currency": "EUR",
+        "timezone": "Europe/Dublin",
+        "schema_version": 1,
+        "snapshot_at": "2026-12-17T09:00:00Z"
+      },
+      "first_published_at": "2026-12-17T09:00:00Z",
+      "customer_snapshot_json": {
+        "schema_version": 1,
+        "snapshot_at": "2026-12-17T09:00:00Z",
+        "name": "Niamh Byrne",
+        "phone": "+447700900007",
+        "email": null
+      },
+      "vehicle_snapshot_json": {
+        "schema_version": 1,
+        "snapshot_at": "2026-12-17T09:00:00Z",
+        "make": "Volkswagen",
+        "model": "Golf",
+        "year": 2018,
+        "reg_country": "IE"
+      }
     }
   ],
   "QUOTE_ITEM": [
@@ -745,7 +940,12 @@
       "unit": "SET",
       "unit_price_cents": 14500,
       "vat_rate_bp": 2300,
-      "sort_order": 1
+      "sort_order": 1,
+      "deleted_at": null,
+      "service_name": "Front Brake Pads",
+      "service_category": "BRAKES",
+      "pricing_type": "FROM",
+      "estimated_minutes": 90
     },
     {
       "id": 4,
@@ -757,7 +957,12 @@
       "unit": "JOB",
       "unit_price_cents": 6500,
       "vat_rate_bp": 2300,
-      "sort_order": 2
+      "sort_order": 2,
+      "deleted_at": null,
+      "service_name": "Diagnostics Scan",
+      "service_category": "DIAGNOSTICS",
+      "pricing_type": "FIXED",
+      "estimated_minutes": 45
     },
     {
       "id": 5,
@@ -769,7 +974,12 @@
       "unit": "JOB",
       "unit_price_cents": 19500,
       "vat_rate_bp": 2300,
-      "sort_order": 1
+      "sort_order": 1,
+      "deleted_at": null,
+      "service_name": "Full Service",
+      "service_category": "SERVICING",
+      "pricing_type": "FROM",
+      "estimated_minutes": 180
     },
     {
       "id": 6,
@@ -781,7 +991,12 @@
       "unit": "JOB",
       "unit_price_cents": 6500,
       "vat_rate_bp": 2300,
-      "sort_order": 2
+      "sort_order": 2,
+      "deleted_at": null,
+      "service_name": null,
+      "service_category": null,
+      "pricing_type": null,
+      "estimated_minutes": null
     },
     {
       "id": 7,
@@ -793,7 +1008,12 @@
       "unit": "JOB",
       "unit_price_cents": 19500,
       "vat_rate_bp": 2300,
-      "sort_order": 1
+      "sort_order": 1,
+      "deleted_at": null,
+      "service_name": "Full Service",
+      "service_category": "SERVICING",
+      "pricing_type": "FROM",
+      "estimated_minutes": 180
     },
     {
       "id": 8,
@@ -805,7 +1025,12 @@
       "unit": "JOB",
       "unit_price_cents": 6000,
       "vat_rate_bp": 2300,
-      "sort_order": 2
+      "sort_order": 2,
+      "deleted_at": null,
+      "service_name": "Custom Alignment",
+      "service_category": "TYRES",
+      "pricing_type": "FIXED",
+      "estimated_minutes": 60
     },
     {
       "id": 9,
@@ -817,7 +1042,12 @@
       "unit": "TYRE",
       "unit_price_cents": 7000,
       "vat_rate_bp": 2300,
-      "sort_order": 1
+      "sort_order": 1,
+      "deleted_at": null,
+      "service_name": "Rear Tyre",
+      "service_category": "TYRES",
+      "pricing_type": "FROM",
+      "estimated_minutes": 30
     }
   ],
   "JOB": [
@@ -879,7 +1109,20 @@
       "created_at": "2026-12-17T09:00:00Z",
       "updated_at": "2026-12-17T12:00:00Z",
       "idempotency_key": null,
-      "creation_fingerprint": null
+      "creation_fingerprint": null,
+      "deleted_at": null,
+      "garage_snapshot_json": {
+        "id": 1,
+        "name": "Example Auto Care",
+        "phone": null,
+        "email": "garage@example.invalid",
+        "currency": "EUR",
+        "timezone": "Europe/Dublin",
+        "schema_version": 1,
+        "snapshot_at": "2026-12-17T09:00:00Z"
+      },
+      "subtotal_cents": 15854,
+      "vat_total_cents": 3646
     },
     {
       "id": 2,
@@ -939,7 +1182,20 @@
       "created_at": "2026-12-17T09:00:00Z",
       "updated_at": "2026-12-17T09:00:00Z",
       "idempotency_key": null,
-      "creation_fingerprint": null
+      "creation_fingerprint": null,
+      "deleted_at": null,
+      "garage_snapshot_json": {
+        "id": 1,
+        "name": "Example Auto Care",
+        "phone": null,
+        "email": "garage@example.invalid",
+        "currency": "EUR",
+        "timezone": "Europe/Dublin",
+        "schema_version": 1,
+        "snapshot_at": "2026-12-17T09:00:00Z"
+      },
+      "subtotal_cents": null,
+      "vat_total_cents": null
     },
     {
       "id": 3,
@@ -999,7 +1255,20 @@
       "created_at": "2026-12-17T10:05:00Z",
       "updated_at": "2026-12-17T10:05:00Z",
       "idempotency_key": null,
-      "creation_fingerprint": null
+      "creation_fingerprint": null,
+      "deleted_at": null,
+      "garage_snapshot_json": {
+        "id": 1,
+        "name": "Example Auto Care",
+        "phone": null,
+        "email": "garage@example.invalid",
+        "currency": "EUR",
+        "timezone": "Europe/Dublin",
+        "schema_version": 1,
+        "snapshot_at": "2026-12-17T10:05:00Z"
+      },
+      "subtotal_cents": null,
+      "vat_total_cents": null
     },
     {
       "id": 4,
@@ -1059,7 +1328,20 @@
       "created_at": "2026-12-17T09:00:00Z",
       "updated_at": "2026-12-17T09:00:00Z",
       "idempotency_key": null,
-      "creation_fingerprint": null
+      "creation_fingerprint": null,
+      "deleted_at": null,
+      "garage_snapshot_json": {
+        "id": 1,
+        "name": "Example Auto Care",
+        "phone": null,
+        "email": "garage@example.invalid",
+        "currency": "EUR",
+        "timezone": "Europe/Dublin",
+        "schema_version": 1,
+        "snapshot_at": "2026-12-17T09:00:00Z"
+      },
+      "subtotal_cents": null,
+      "vat_total_cents": null
     }
   ],
   "JOB_ITEM": [
@@ -1079,7 +1361,12 @@
       "note": null,
       "sort_order": 1,
       "created_at": "2026-12-17T09:00:00Z",
-      "updated_at": "2026-12-17T09:00:00Z"
+      "updated_at": "2026-12-17T09:00:00Z",
+      "deleted_at": null,
+      "service_name": "Full Service",
+      "service_category": "SERVICING",
+      "pricing_type": "FROM",
+      "estimated_minutes": 180
     },
     {
       "id": 2,
@@ -1097,7 +1384,12 @@
       "note": null,
       "sort_order": 2,
       "created_at": "2026-12-17T09:00:00Z",
-      "updated_at": "2026-12-17T09:00:00Z"
+      "updated_at": "2026-12-17T09:00:00Z",
+      "deleted_at": null,
+      "service_name": "Rear Tyre",
+      "service_category": "TYRES",
+      "pricing_type": "FROM",
+      "estimated_minutes": 30
     },
     {
       "id": 3,
@@ -1115,7 +1407,12 @@
       "note": null,
       "sort_order": 3,
       "created_at": "2026-12-17T09:00:00Z",
-      "updated_at": "2026-12-17T09:00:00Z"
+      "updated_at": "2026-12-17T09:00:00Z",
+      "deleted_at": null,
+      "service_name": null,
+      "service_category": null,
+      "pricing_type": null,
+      "estimated_minutes": null
     },
     {
       "id": 4,
@@ -1133,7 +1430,12 @@
       "note": null,
       "sort_order": 4,
       "created_at": "2026-12-17T09:00:00Z",
-      "updated_at": "2026-12-17T09:00:00Z"
+      "updated_at": "2026-12-17T09:00:00Z",
+      "deleted_at": null,
+      "service_name": "Full Service",
+      "service_category": "SERVICING",
+      "pricing_type": "FROM",
+      "estimated_minutes": 180
     },
     {
       "id": 5,
@@ -1151,7 +1453,12 @@
       "note": null,
       "sort_order": 5,
       "created_at": "2026-12-17T09:00:00Z",
-      "updated_at": "2026-12-17T09:00:00Z"
+      "updated_at": "2026-12-17T09:00:00Z",
+      "deleted_at": null,
+      "service_name": "Custom Alignment",
+      "service_category": "TYRES",
+      "pricing_type": "FIXED",
+      "estimated_minutes": 60
     },
     {
       "id": 6,
@@ -1169,7 +1476,12 @@
       "note": null,
       "sort_order": 6,
       "created_at": "2026-12-17T09:00:00Z",
-      "updated_at": "2026-12-17T09:00:00Z"
+      "updated_at": "2026-12-17T09:00:00Z",
+      "deleted_at": null,
+      "service_name": "Diagnostics Scan",
+      "service_category": "DIAGNOSTICS",
+      "pricing_type": "FIXED",
+      "estimated_minutes": 45
     }
   ],
   "JOB_STATUS_CHANGE": [
@@ -1181,7 +1493,10 @@
       "to_stage": "BOOKED",
       "changed_by": "test-owner",
       "note": null,
-      "changed_at": "2026-12-17T09:00:00Z"
+      "changed_at": "2026-12-17T09:00:00Z",
+      "actor_type": "SYSTEM",
+      "user_id": null,
+      "user_snapshot_json": null
     },
     {
       "id": 3,
@@ -1191,7 +1506,10 @@
       "to_stage": "IN_PROGRESS",
       "changed_by": "test-owner",
       "note": null,
-      "changed_at": "2026-12-17T09:10:00Z"
+      "changed_at": "2026-12-17T09:10:00Z",
+      "actor_type": "SYSTEM",
+      "user_id": null,
+      "user_snapshot_json": null
     },
     {
       "id": 4,
@@ -1201,7 +1519,10 @@
       "to_stage": "READY",
       "changed_by": "test-owner",
       "note": null,
-      "changed_at": "2026-12-17T11:50:00Z"
+      "changed_at": "2026-12-17T11:50:00Z",
+      "actor_type": "SYSTEM",
+      "user_id": null,
+      "user_snapshot_json": null
     },
     {
       "id": 5,
@@ -1211,7 +1532,10 @@
       "to_stage": "COLLECTED",
       "changed_by": "test-owner",
       "note": null,
-      "changed_at": "2026-12-17T12:00:00Z"
+      "changed_at": "2026-12-17T12:00:00Z",
+      "actor_type": "SYSTEM",
+      "user_id": null,
+      "user_snapshot_json": null
     },
     {
       "id": 6,
@@ -1221,7 +1545,10 @@
       "to_stage": "BOOKED",
       "changed_by": "test-owner",
       "note": null,
-      "changed_at": "2026-12-17T09:00:00Z"
+      "changed_at": "2026-12-17T09:00:00Z",
+      "actor_type": "SYSTEM",
+      "user_id": null,
+      "user_snapshot_json": null
     },
     {
       "id": 7,
@@ -1231,7 +1558,10 @@
       "to_stage": "BOOKED",
       "changed_by": "test-owner",
       "note": null,
-      "changed_at": "2026-12-17T10:05:00Z"
+      "changed_at": "2026-12-17T10:05:00Z",
+      "actor_type": "SYSTEM",
+      "user_id": null,
+      "user_snapshot_json": null
     },
     {
       "id": 8,
@@ -1241,7 +1571,10 @@
       "to_stage": "BOOKED",
       "changed_by": "test-owner",
       "note": null,
-      "changed_at": "2026-12-17T09:00:00Z"
+      "changed_at": "2026-12-17T09:00:00Z",
+      "actor_type": "SYSTEM",
+      "user_id": null,
+      "user_snapshot_json": null
     }
   ]
 }

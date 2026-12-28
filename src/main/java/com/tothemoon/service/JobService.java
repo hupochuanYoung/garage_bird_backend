@@ -110,7 +110,7 @@ public class JobService {
     if (type == JobLookupDTO.Field.REG_NUMBER) {
       var matches = vehicles.searchByRegistration(garageId, term);
       var pairs = lookupPairs(garageId, matches.stream().map(VehicleEntity::getId).toList(), true);
-      var contacts = customers.findByGarageIdAndIdInAndArchivedAtIsNull(garageId, relatedIds(pairs))
+      var contacts = customers.findByGarageIdAndIdInAndDeletedAtIsNull(garageId, relatedIds(pairs))
         .stream().collect(Collectors.toMap(CustomerEntity::getId, customer -> cm.toDto(customer, false)));
       return new JobLookupDTO(List.of(), matches.stream().map(vehicle -> new JobLookupDTO.VehicleMatch(
         vm.toDto(vehicle, null), related(pairs, vehicle.getId(), contacts))).toList());
@@ -120,7 +120,7 @@ public class JobService {
       ? customers.searchByName(garageId, term) : customers.searchByPhone(garageId, term);
     var pairs = lookupPairs(garageId, matches.stream().map(CustomerEntity::getId).toList(), false);
     var cars = vehicles.findByGarageIdAndIdIn(garageId, relatedIds(pairs))
-      .stream().collect(Collectors.toMap(VehicleEntity::getId, vehicle -> vm.toDto(vehicle, null)));
+      .stream().filter(v -> v.getDeletedAt() == null).collect(Collectors.toMap(VehicleEntity::getId, vehicle -> vm.toDto(vehicle, null)));
     return new JobLookupDTO(matches.stream().map(customer -> new JobLookupDTO.CustomerMatch(
       cm.toDto(customer, false), related(pairs, customer.getId(), cars))).toList(), List.of());
   }
@@ -189,6 +189,9 @@ public class JobService {
     jobStatusChange.setFromStage(from);
     jobStatusChange.setToStage(to);
     jobStatusChange.setChangedBy(actor);
+    jobStatusChange.setActorType("USER");
+    jobStatusChange.setUserId(actor);
+    jobStatusChange.setUserSnapshotJson(com.tothemoon.access.AuditContext.snapshot(actor));
     jobStatusChange.setNote(note);
     jobStatusChange.setChangedAt(Instant.now());
     changes.saveAndFlush(jobStatusChange);
@@ -203,6 +206,7 @@ public class JobService {
     if (item.getServiceId() != null) {
       var service = catalog.getOrThrow(garage.getId(), item.getServiceId());
       conflict(Boolean.TRUE.equals(service.getActive()), "Service is inactive");
+      item.capture(service);
       jm.applyServiceDefaults(item, service, PricingCalculator.cataloguePrice(service.getPricingType(), service.getDefaultPriceCents()));
     } else if (item.getItemType() == JobItemType.LABOUR && item.getUnit() == ItemUnit.HOUR) {
       var rate = garage.getLabourRateCents();
@@ -244,6 +248,10 @@ public class JobService {
     } catch (Exception e) {
       throw new IllegalArgumentException("Invalid job input");
     }
+    String effectiveKey = key == null && in.requestId() != null ? "request:" + in.requestId() : key;
+    if (effectiveKey != null && jobs.wasDeleted(g, effectiveKey)) {
+      throw new BusinessConflict("JOB_DELETED", "This booking was deleted");
+    }
     if (in.requestId() != null) {
       var existing = jobs.findByGarageIdAndRequestId(g, in.requestId());
       if (existing.isPresent()) {
@@ -251,11 +259,11 @@ public class JobService {
         return new Creation(map(existing.get(), true), false);
       }
     } else require(key != null && !key.isBlank() && key.length() <= 128, "Idempotency-Key required");
-    if (key != null) {
-      require(!key.isBlank() && key.length() <= 128, "Invalid Idempotency-Key");
-      var existing = jobs.findByGarageIdAndIdempotencyKey(g, key);
+    if (effectiveKey != null) {
+      require(!effectiveKey.isBlank() && effectiveKey.length() <= 128, "Invalid Idempotency-Key");
+      var existing = jobs.findByGarageIdAndIdempotencyKey(g, effectiveKey);
       if (existing.isPresent()) {
-        conflict(fingerprint.equals(existing.get().getCreationFingerprint()), "Idempotency-Key reused with different input");
+        conflict(Objects.equals(existing.get().getRequestId(), in.requestId()) && fingerprint.equals(existing.get().getCreationFingerprint()), "Idempotency-Key reused with different input");
         return new Creation(map(existing.get(), true), false);
       }
     }
@@ -276,8 +284,11 @@ public class JobService {
     }
     if (acceptedQuote != null)
       conflict(requestEntity != null && Objects.equals(requestEntity.getId(), acceptedQuote.getRequestId()) && acceptedQuote.getStatus() == QuoteStatus.ACCEPTED, "Accepted quote mismatch");
-    CustomerEntity customer = in.customerId() != null ? customers.getOrThrow(g, in.customerId()) : profiles.createCustomer(g, in.newCustomer());
-    conflict(customer.getArchivedAt() == null, "Customer is archived");
+    require(in.customerId() == null || in.confirmNewCustomer() == null, "Confirmation is only for a new customer");
+    CustomerEntity customer = in.customerId() != null
+        ? customers.findByGarageIdAndId(g, in.customerId()).orElseThrow(com.tothemoon.util.Preconditions::missing)
+        : profiles.resolveCustomer(g, in.newCustomer(), yes(in.confirmNewCustomer()));
+    conflict(customer.getDeletedAt() == null, "Customer is deleted");
     var changes = in.customerChanges();
     if (changes != null) {
       require(in.customerId() != null, "Customer changes require an existing customer");
@@ -286,7 +297,9 @@ public class JobService {
     }
     require(in.newVehicle() == null || in.newVehicle().customers() == null, "Manage vehicle links separately");
     VehicleEntity vehicle = in.vehicleId() != null ? vehicles.getOrThrow(g, in.vehicleId()) : profiles.createVehicle(g, in.newVehicle());
+    profiles.linkForIntake(g, customer.getId(), vehicle.getId(), in.linkVehicle(), in.relationship());
     JobEntity job = new JobEntity();
+    job.setGarageSnapshotJson(Snapshots.garage(garage, Instant.now()));
     job.setGarageId(g);
     job.setCustomerId(customer.getId());
     job.setVehicleId(vehicle.getId());
@@ -294,7 +307,8 @@ public class JobService {
     job.setQuoteId(acceptedQuote == null ? null : acceptedQuote.getId());
     job.setCustomerSnapshotJson(cm.toSnapshotJson(customer, Instant.now()));
     job.setVehicleSnapshotJson(vm.toSnapshotJson(vehicle, Instant.now()));
-    job.setJobNumber(String.format(Locale.ROOT, "J-%04d", jobs.highestJobSequence(g) + 1));
+    job.setJobNumber(String.format(Locale.ROOT, "J-%04d", garage.getLastJobSequence() + 1));
+    garage.setLastJobSequence(garage.getLastJobSequence() + 1);
     job.setSource(requestEntity != null ? requestEntity.getSource() : booking ? RequestSource.PHONE : RequestSource.WALK_IN);
     job.setStage(booking ? JobStage.BOOKED : JobStage.IN_PROGRESS);
     job.setScheduledDate(in.scheduledDate());
@@ -303,7 +317,7 @@ public class JobService {
     job.setCurrency(garage.getCurrency());
     job.setCustomerNote(in.customerNote());
     job.setInternalNote(in.internalNote());
-    job.setIdempotencyKey(key == null ? "request:" + in.requestId() : key);
+    job.setIdempotencyKey(effectiveKey);
     job.setCreationFingerprint(fingerprint);
     overNote(job, over, in.overCapacityReason());
     jobs.saveAndFlush(job);
@@ -316,6 +330,10 @@ public class JobService {
         jobItem.setQuoteItemId(sourceItem.getId());
         jobItem.setServiceId(sourceItem.getServiceId());
         jobItem.setDescription(sourceItem.getDescription());
+        jobItem.setServiceName(sourceItem.getServiceName());
+        jobItem.setServiceCategory(sourceItem.getServiceCategory());
+        jobItem.setPricingType(sourceItem.getPricingType());
+        jobItem.setEstimatedMinutes(sourceItem.getEstimatedMinutes());
         jobItem.setQuantityHundredths(sourceItem.getQuantityHundredths());
         jobItem.setUnit(sourceItem.getUnit());
         jobItem.setUnitPriceCents(sourceItem.getUnitPriceCents());
@@ -330,9 +348,17 @@ public class JobService {
         jobItem.setJobId(job.getId());
         jobItem.setServiceId(sourceItem.getServiceId());
         jobItem.setDescription(sourceItem.getDescription());
+        jobItem.setServiceName(sourceItem.getServiceName());
+        jobItem.setServiceCategory(sourceItem.getServiceCategory());
+        jobItem.setPricingType(sourceItem.getPricingType());
+        jobItem.setEstimatedMinutes(sourceItem.getEstimatedMinutes());
         jobItem.setQuantityHundredths(sourceItem.getQuantityHundredths());
         jobItem.setSortOrder(order++);
-        prepareNewItem(garage, jobItem);
+        if (sourceItem.getServiceId() != null) {
+          var svc = catalog.getOrThrow(g, sourceItem.getServiceId());
+          jm.applyServiceDefaults(jobItem, svc, PricingCalculator.cataloguePrice(svc.getPricingType(), svc.getDefaultPriceCents()));
+        }
+        if (sourceItem.getUnit() != null) jobItem.setUnit(sourceItem.getUnit());
         jobItems.saveAndFlush(jobItem);
       }
       if (order == 0 && requestEntity.getCustomerNote() != null) {
@@ -427,6 +453,10 @@ public class JobService {
       case CANCELLED -> cancelJob(job, input.reason());
     }
 
+    if (target != JobStage.COLLECTED) {
+      job.setSubtotalCents(null);
+      job.setVatTotalCents(null);
+    }
     job.setStage(target);
     log(job, from, target, actor, input.reason());
     var timeline = changes.findByGarageIdAndJobIdOrderByChangedAtAscIdAsc(garageId, jobId);
@@ -458,19 +488,19 @@ public class JobService {
   private void confirmPricing(JobEntity job, List<JobItemEntity> lines, PricingCalculator.Summary pricing) {
     boolean unfinished = lines.stream().anyMatch(line ->
       line.getStatus() != JobItemStatus.CANCELLED && line.getStatus() != JobItemStatus.COMPLETED);
-    if (unfinished || pricing.priceIncomplete()) {
+    if (unfinished || pricing.priceIncomplete() || lines.stream().noneMatch(l -> l.getStatus() == JobItemStatus.COMPLETED)) {
       throw new ResponseStatusException(CONFLICT, "Complete and price all active items");
     }
+    job.setSubtotalCents(pricing.subtotalCents());
+    job.setVatTotalCents(pricing.vatTotalCents());
     job.setFinalPriceCents(pricing.totalCents());
   }
 
   private void recordServiceDate(GarageEntity garage, JobEntity job, List<JobItemEntity> lines,
                                  List<JobStatusChangeEntity> timeline) {
-    var ids = lines.stream().filter(line -> line.getStatus() == JobItemStatus.COMPLETED)
-      .map(JobItemEntity::getServiceId).filter(Objects::nonNull).distinct().toList();
-    if (ids.isEmpty()) return;
-    var services = catalog.findByGarageIdAndIdIn(garage.getId(), ids);
-    if (services.stream().noneMatch(s -> s.getCategory() == ServiceCategory.SERVICING)) return;
+    boolean servicing = lines.stream().anyMatch(line -> line.getStatus() == JobItemStatus.COMPLETED
+        && ServiceCategory.SERVICING.name().equals(line.getServiceCategory()));
+    if (!servicing) return;
 
     // Moving the card back and forth must not advance the vehicle's service date.
     var firstCollection = timeline.stream().filter(event -> event.getToStage() == JobStage.COLLECTED)
@@ -511,7 +541,11 @@ public class JobService {
       }
       item.setSortOrder(order++);
     }
-    if (!remaining.isEmpty()) jobItems.deleteAll(remaining.values());
+    for (var omitted : remaining.values()) {
+      if (omitted.getStatus() == JobItemStatus.CANCELLED) continue;
+      conflict(omitted.getStatus() == JobItemStatus.PENDING, "Cannot remove started work");
+      omitted.setDeletedAt(Instant.now());
+    }
   }
 
   private void patchItem(JobItemEntity item, JobItemDTO patch) {

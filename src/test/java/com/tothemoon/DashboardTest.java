@@ -71,10 +71,6 @@ public class DashboardTest extends TestCase {
           lines.add(line);
           return line;
         }
-        if (type == JobItemRepository.class && method.getName().equals("deleteAll")) {
-          lines.removeAll((java.util.Collection<?>) args[0]);
-          return null;
-        }
         if (type == JobStatusChangeRepository.class && method.getName().equals("saveAndFlush")) {
           timeline.add((JobStatusChangeEntity) args[0]);
           return args[0];
@@ -96,7 +92,7 @@ public class DashboardTest extends TestCase {
           return jobs.stream().filter(j -> args[1].equals(j.getScheduledDate()) && stages.contains(j.getStage())).toList();
         }
         if (method.getName().equals("boardCounts")) return List.of();
-        if (type == JobItemRepository.class) return lines;
+        if (type == JobItemRepository.class) return lines.stream().filter(l -> l.getDeletedAt() == null).toList();
         if (type == GarageRepository.class && method.getName().equals("getOrThrow")) return garage;
         if (method.getName().equals("findAllByGarageIdOrderByIdAsc")) {
           if (type == JobRepository.class) return jobs;
@@ -158,6 +154,7 @@ public class DashboardTest extends TestCase {
     var line = new JobItemEntity();
     line.setId(12L);
     line.setServiceId(8L);
+    line.setServiceCategory("SERVICING");
     line.setQuoteItemId(50L);
     line.setDescription("Rear tyre");
     line.setQuantityHundredths(200);
@@ -190,7 +187,15 @@ public class DashboardTest extends TestCase {
     assertEquals(1, retained.items().size());
     assertEquals(Long.valueOf(12), retained.items().get(0).id());
     assertEquals(Long.valueOf(15000), retained.pricing().totalCents());
-    assertTrue(patchJob("{\"itemsVersion\":2,\"items\":[]}").items().isEmpty());
+    assertNotNull(lines.get(1).getDeletedAt());
+    assertEquals(JobItemStatus.PENDING, lines.get(1).getStatus());
+    try {
+      patchJob("{\"itemsVersion\":2,\"items\":[]}");
+      fail("Must not silently remove work in progress");
+    } catch (ResponseStatusException e) {
+      assertEquals(409, e.getStatusCode().value());
+    }
+    assertNull(line.getDeletedAt());
   }
 
   public void testDuplicateAndStaleItemListsCannotDeleteOtherCharges() throws Exception {
@@ -360,6 +365,7 @@ public class DashboardTest extends TestCase {
     line.setUnitPriceCents(12300L);
     line.setVatRateBp(2300);
     line.setServiceId(8L);
+    line.setServiceCategory("SERVICING");
     lines.add(line);
     try {
       move(JobStage.COLLECTED);
@@ -371,7 +377,11 @@ public class DashboardTest extends TestCase {
     line.setStatus(JobItemStatus.COMPLETED);
     assertEquals(Long.valueOf(12300), move(JobStage.COLLECTED).finalPriceCents());
     var collected = move(JobStage.COLLECTED);
+    assertEquals(Long.valueOf(10000), job.getSubtotalCents());
+    assertEquals(Long.valueOf(2300), job.getVatTotalCents());
     assertEquals(1, timeline.size());
+    assertEquals("USER", timeline.get(0).getActorType());
+    assertEquals("staff", timeline.get(0).getUserId());
     assertNotNull(vehicle.getLastServiceDate());
     try {
       service.update(GARAGE_ID, 42L, collected);
@@ -380,6 +390,8 @@ public class DashboardTest extends TestCase {
       assertEquals(409, ex.getStatusCode().value());
     }
     assertNull(move(JobStage.READY).finalPriceCents());
+    assertNull(job.getSubtotalCents());
+    assertNull(job.getVatTotalCents());
     line.setUnitPriceCents(15000L);
     assertEquals(Long.valueOf(15000), move(JobStage.COLLECTED).finalPriceCents());
     assertNull(move(JobStage.CANCELLED).finalPriceCents());

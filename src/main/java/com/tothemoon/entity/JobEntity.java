@@ -22,7 +22,16 @@ import java.util.Map;
 @NoArgsConstructor
 @Entity
 @Table(name = "job")
+@org.hibernate.annotations.SQLRestriction("deleted_at is null")
 public class JobEntity {
+  @jakarta.persistence.Column(name = "deleted_at")
+  private java.time.Instant deletedAt;
+  @org.hibernate.annotations.JdbcTypeCode(org.hibernate.type.SqlTypes.JSON)
+  @jakarta.persistence.Column(name = "garage_snapshot_json", columnDefinition = "jsonb")
+  private java.util.Map<String, Object> garageSnapshotJson;
+  private Long subtotalCents;
+  private Long vatTotalCents;
+
 
   @Id
   @GeneratedValue(strategy = GenerationType.IDENTITY)

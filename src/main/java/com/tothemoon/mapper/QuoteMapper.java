@@ -18,7 +18,7 @@ import java.util.List;
 public class QuoteMapper {
   private QuoteItemDTO toItemDto(QuoteItemEntity i, LineAmounts amounts) {
     return new QuoteItemDTO(i.getId(), i.getServiceId(), i.getUnitPriceCents(), amounts.grossCents(),
-      amounts.vatCents(), i.getDescription(), i.getQuantityHundredths(), i.getVatRateBp(), i.getUnit());
+      amounts.vatCents(), i.getDescription(), i.getQuantityHundredths(), i.getVatRateBp(), i.getUnit(), i.getDeletedAt() != null, i.getDeletedAt());
   }
 
   private PublicQuoteItemDTO toPublicItemDto(QuoteItemEntity i, LineAmounts amounts) {
@@ -32,7 +32,7 @@ public class QuoteMapper {
     return new QuoteDTO(q.getId(), q.getRequestId(), PricingMapper.quote(q, pricing), q.getQuoteNumber(),
       q.getCurrency(), q.getCustomerNote(), q.getDecisionActor(), pricing == null ? null : q.getDecisionNote(),
       q.getCancellationReason(), shareUrl, q.effectiveStatus(), lines, q.getValidUntil(), q.getCreatedAt(),
-      q.getPublishedAt(), q.getAcceptedAt(), q.getDeclinedAt(), q.getDecisionChannel());
+      q.getPublishedAt(), q.getFirstPublishedAt(), q.getAcceptedAt(), q.getDeclinedAt(), q.getDecisionChannel(), q.getDeletedAt() != null, q.getDeletedAt());
   }
 
   public PublicQuoteDTO toPublic(QuoteEntity q, String vehicleDisplay, List<QuoteItemEntity> items, Summary pricing) {

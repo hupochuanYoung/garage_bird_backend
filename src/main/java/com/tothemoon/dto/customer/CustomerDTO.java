@@ -10,7 +10,7 @@ import java.time.Instant;
 
 /**
  * Used as both response and create/update request body.
- * Only the archived flag changes archive state. The server owns the timestamp.
+ * Deletion is server-managed.
  */
 @JsonInclude(JsonInclude.Include.NON_NULL)
 public record CustomerDTO(
@@ -20,7 +20,7 @@ public record CustomerDTO(
   @Email @Size(max = 254) String email,
   String internalNote,
   ContactChannel preferredContact,
-  Boolean archived,
-  @JsonProperty(access = JsonProperty.Access.READ_ONLY) Instant archivedAt
+  @JsonProperty(access = JsonProperty.Access.READ_ONLY) Boolean deleted,
+  @JsonProperty(access = JsonProperty.Access.READ_ONLY) Instant deletedAt
 ) {
 }

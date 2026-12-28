@@ -17,6 +17,12 @@ import java.time.Instant;
 @Entity
 @Table(name = "job_status_change")
 public class JobStatusChangeEntity {
+  private String actorType;
+  private String userId;
+  @org.hibernate.annotations.JdbcTypeCode(org.hibernate.type.SqlTypes.JSON)
+  @jakarta.persistence.Column(name = "user_snapshot_json", columnDefinition = "jsonb")
+  private java.util.Map<String, Object> userSnapshotJson;
+
 
   @Id
   @GeneratedValue(strategy = GenerationType.IDENTITY)

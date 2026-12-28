@@ -10,6 +10,12 @@ import java.util.List;
 import java.util.Optional;
 
 public interface VehicleRepository extends TenantRepository<VehicleEntity> {
+  @Override
+  default VehicleEntity getOrThrow(Long garageId, Long id) {
+    return findByGarageIdAndId(garageId, id).filter(row -> row.getDeletedAt() == null)
+        .orElseThrow(com.tothemoon.util.Preconditions::missing);
+  }
+
   interface MakeProjection {
     String getName();
     String getIcon();
@@ -28,7 +34,7 @@ public interface VehicleRepository extends TenantRepository<VehicleEntity> {
 
   @Query(value = """
       SELECT * FROM vehicle
-      WHERE garage_id = :garageId AND strpos(reg_number_normalized, :term) > 0
+      WHERE garage_id = :garageId AND deleted_at IS NULL AND strpos(reg_number_normalized, :term) > 0
       ORDER BY (reg_number_normalized = :term) DESC, strpos(reg_number_normalized, :term), id
       LIMIT 10
       """, nativeQuery = true)
@@ -46,11 +52,12 @@ public interface VehicleRepository extends TenantRepository<VehicleEntity> {
    * @param regPattern LIKE pattern over the normalised registration; only used together with {@code pattern}
    */
   @Query("select v from VehicleEntity v where v.garageId = :garageId"
+    + " and ((:deleted = true and v.deletedAt is not null) or (:deleted = false and v.deletedAt is null))"
     + " and (cast(:customerId as long) is null or exists (select l.id from CustomerVehicleEntity l"
     + " where l.garageId = v.garageId and l.vehicleId = v.id and l.customerId = :customerId and l.endedAt is null))"
     + " and (cast(:pattern as string) is null or lower(v.make) like cast(:pattern as string)"
     + " or lower(v.model) like cast(:pattern as string) or lower(v.vin) like cast(:pattern as string)"
     + " or v.regNumberNormalized like cast(:regPattern as string))"
     + " order by v.id")
-  Page<VehicleEntity> filter(@Param("garageId") Long garageId, @Param("customerId") Long customerId, @Param("pattern") String pattern, @Param("regPattern") String regPattern, Pageable pageable);
+  Page<VehicleEntity> filter(@Param("garageId") Long garageId, @Param("deleted") boolean deleted, @Param("customerId") Long customerId, @Param("pattern") String pattern, @Param("regPattern") String regPattern, Pageable pageable);
 }

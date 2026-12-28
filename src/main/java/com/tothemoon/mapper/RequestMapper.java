@@ -21,7 +21,7 @@ public class RequestMapper {
   }
 
   public RequestItemDTO toItemDto(RequestItemEntity i, Integer rate) {
-    return new RequestItemDTO(i.getServiceId(), i.getDescription(), i.getNote(), i.getQuantityHundredths(), rate);
+    return new RequestItemDTO(i.getServiceId(), i.getDescription(), i.getNote(), i.getQuantityHundredths(), rate, i.getDeletedAt() != null, i.getDeletedAt());
   }
 
   public RequestItemEntity fromItemInput(
@@ -40,6 +40,6 @@ public class RequestMapper {
 
   public RequestDTO toDto(RequestEntity r, List<RequestItemEntity> items, Map<Long, Integer> rates, QuoteEntity latest, boolean acceptedWithoutJob, boolean detail) {
     String displayStatus = r.getStatus() == RequestStatus.AWAITING_CUSTOMER && acceptedWithoutJob ? "AWAITING_BOOKING" : r.getStatus().name();
-    return new RequestDTO(r.getId(), r.getCustomerId(), r.getVehicleId(), latest == null ? null : latest.getId(), latest == null ? null : latest.getTotalCents(), r.getRequestNumber(), displayStatus, r.getCustomerNote(), detail ? r.getInternalNote() : null, r.getType(), r.getStatus(), r.getSource(), r.getContactChannel(), snapshots.toCustomerDto(r.getCustomerSnapshotJson()), snapshots.toVehicleDto(r.getVehicleSnapshotJson()), detail ? items.stream().map(i -> toItemDto(i, i.getServiceId() == null ? null : rates.get(i.getServiceId()))).toList() : null, r.getPreferredDate(), r.getPreferredBucket(), latest == null ? null : latest.effectiveStatus(), latest == null ? null : latest.getValidUntil(), r.getCreatedAt(), r.getClosedReason());
+    return new RequestDTO(r.getId(), r.getCustomerId(), r.getVehicleId(), latest == null ? null : latest.getId(), latest == null ? null : latest.getTotalCents(), r.getRequestNumber(), displayStatus, r.getCustomerNote(), detail ? r.getInternalNote() : null, r.getType(), r.getStatus(), r.getSource(), r.getContactChannel(), snapshots.toCustomerDto(r.getCustomerSnapshotJson()), snapshots.toVehicleDto(r.getVehicleSnapshotJson()), detail ? items.stream().map(i -> toItemDto(i, i.getServiceId() == null ? null : rates.get(i.getServiceId()))).toList() : null, r.getPreferredDate(), r.getPreferredBucket(), latest == null ? null : latest.effectiveStatus(), latest == null ? null : latest.getValidUntil(), r.getCreatedAt(), r.getClosedReason(), r.getDeletedAt() != null, r.getDeletedAt());
   }
 }

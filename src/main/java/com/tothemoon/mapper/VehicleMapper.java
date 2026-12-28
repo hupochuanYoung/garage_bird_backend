@@ -13,7 +13,7 @@ import java.util.List;
 @Component
 public class VehicleMapper {
   public VehicleDTO toDto(VehicleEntity vehicle, List<VehicleDTO.CustomerLink> customers) {
-    return new VehicleDTO(vehicle.getId(), vehicle.getRegNumber(), vehicle.getRegCountry(), vehicle.getVin(), vehicle.getMake(), vehicle.getModel(), vehicle.getVariant(), vehicle.getColor(), customers != null ? vehicle.getInternalNote() : null, vehicle.getYear(), vehicle.getEngineSizeCc(), vehicle.getLastOdometerValue(), vehicle.getFuelType(), vehicle.getTransmission(), vehicle.getLastOdometerUnit(), vehicle.getNctDueDate(), vehicle.getLastServiceDate(), customers);
+    return new VehicleDTO(vehicle.getId(), vehicle.getRegNumber(), vehicle.getRegCountry(), vehicle.getVin(), vehicle.getMake(), vehicle.getModel(), vehicle.getVariant(), vehicle.getColor(), customers != null ? vehicle.getInternalNote() : null, vehicle.getYear(), vehicle.getEngineSizeCc(), vehicle.getLastOdometerValue(), vehicle.getFuelType(), vehicle.getTransmission(), vehicle.getLastOdometerUnit(), vehicle.getNctDueDate(), vehicle.getLastServiceDate(), customers, vehicle.getDeletedAt() != null, vehicle.getDeletedAt());
   }
 
   public VehicleEntity fromCreate(Long garageId, VehicleDTO in) {

@@ -32,7 +32,9 @@ public record GarageSettingsDTO(
   @PositiveOrZero Integer leadTimeHours,
   Boolean active,
   @Valid List<@NotNull BusinessHours> businessHours,
-  @Valid List<@NotNull Closure> closures
+  @Valid List<@NotNull Closure> closures,
+  @JsonProperty(access = JsonProperty.Access.READ_ONLY) Boolean deleted,
+  @JsonProperty(access = JsonProperty.Access.READ_ONLY) java.time.Instant deletedAt
 ) {
   public record Closure(@NotNull LocalDate startDate, @NotNull LocalDate endDate, String reason) {
   }

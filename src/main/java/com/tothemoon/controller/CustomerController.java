@@ -11,15 +11,19 @@ import org.springframework.web.bind.annotation.*;
 @RequestMapping("/api/v1/garages/{garageId}/customers")
 public class CustomerController {
   private final ProfileService service;
+  private final CurrentUser user;
 
-  public CustomerController(ProfileService service) {
+  public CustomerController(ProfileService service, CurrentUser user) {
+    this.user = user;
     this.service = service;
   }
 
   @GetMapping("")
   @RequireStaff
-  public PageDTO<CustomerDTO> list(@PathVariable long garageId, @RequestParam(required = false) String search, @RequestParam(required = false) Boolean archived, @RequestParam(defaultValue = "0") int page, @RequestParam(defaultValue = "20") int size) {
-    return service.customers(garageId, search, archived, page, size);
+  public PageDTO<CustomerDTO> list(@PathVariable long garageId, @RequestParam(required = false) String search, @RequestParam(required = false) Boolean deleted, @RequestParam(defaultValue = "0") int page, @RequestParam(defaultValue = "20") int size) {
+    if (Boolean.TRUE.equals(deleted) && !user.isAdmin(garageId))
+      throw new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.FORBIDDEN);
+    return service.customers(garageId, search, deleted, page, size);
   }
 
   @GetMapping("/{id}")

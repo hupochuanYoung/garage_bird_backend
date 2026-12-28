@@ -174,14 +174,18 @@ public class RequestQuoteService {
     int order = 0;
     for (var item : in.items() == null ? List.<RequestDTO.RequestItemDTO>of() : in.items()) {
       String desc = TextUtils.trimToNull(item.description());
+      GarageServiceEntity selected = null;
       if (item.serviceId() != null) {
         var svc = catalog.getOrThrow(g, item.serviceId());
+        selected = svc;
         if (publicView && (!Boolean.TRUE.equals(svc.getActive()) || !Boolean.TRUE.equals(svc.getVisibleOnline()) || in.type() == RequestType.BOOKING && !Boolean.TRUE.equals(svc.getBookableOnline())))
           throw missing();
         if (desc == null) desc = svc.getName();
       }
       require(desc != null, "Item description required");
-      requestItemRepo.saveAndFlush(rm.fromItemInput(g, request.getId(), item, desc, order++));
+      var line = rm.fromItemInput(g, request.getId(), item, desc, order++);
+      if (selected != null) line.capture(selected);
+      requestItemRepo.saveAndFlush(line);
     }
     return requestDto(request, true);
   }
@@ -235,12 +239,13 @@ public class RequestQuoteService {
 
   private List<QuoteItemEntity> setItems(QuoteEntity q, QuoteDTO in) {
     require(in.items() != null && !in.items().isEmpty(), "Quote items required");
-    quoteItemRepo.deleteAllAndFlush(quoteItems(q.getGarageId(), q.getId()));
+    var removedAt = Instant.now();
+    quoteItems(q.getGarageId(), q.getId()).forEach(line -> line.setDeletedAt(removedAt));
     var lines = new ArrayList<QuoteItemEntity>();
     int order = 0;
     for (var i : in.items()) {
-      if (i.serviceId() != null) catalog.getOrThrow(q.getGarageId(), i.serviceId());
       var x = qm.fromItemInput(q.getGarageId(), q.getId(), i, order++);
+      if (i.serviceId() != null) x.capture(catalog.getOrThrow(q.getGarageId(), i.serviceId()));
       require(x.getDescription() != null, "Description required");
       lines.add(quoteItemRepo.saveAndFlush(x));
     }
@@ -258,20 +263,23 @@ public class RequestQuoteService {
     quote.setQuoteNumber("Q-" + UUID.randomUUID());
     quote.setCurrency(garage.getCurrency());
     qr.saveAndFlush(quote);
-    return saveQuote(r, quote, in, publish);
+    return saveQuote(garage, r, quote, in, publish);
   }
 
   public QuoteDTO updateQuote(long g, long id, QuoteDTO in, boolean publish) {
-    garages.lockOrThrow(g);
+    var garage = garages.lockOrThrow(g);
     var q = qr.getOrThrow(g, id);
     var r = requestRepo.getOrThrow(g, q.getRequestId());
     conflict(r.isOpen() && !hasJob(g, r.getId()), "Request closed or converted");
     conflict(q.getStatus() != QuoteStatus.ACCEPTED, "Cancel the accepted quote before editing");
+    if (q.getFirstPublishedAt() != null) {
+      conflict(qr.preservePublished(g, id) == 1, "Cannot preserve published quote");
+    }
     q.resetDraft();
-    return saveQuote(r, q, in, publish);
+    return saveQuote(garage, r, q, in, publish);
   }
 
-  private QuoteDTO saveQuote(RequestEntity r, QuoteEntity q, QuoteDTO in, boolean publish) {
+  private QuoteDTO saveQuote(GarageEntity garage, RequestEntity r, QuoteEntity q, QuoteDTO in, boolean publish) {
     var lines = setItems(q, in);
     var pricing = price(lines);
     require(!pricing.priceIncomplete(), "Quote items require a price and VAT rate");
@@ -281,15 +289,19 @@ public class RequestQuoteService {
     q.setCustomerNote(in.customerNote());
     q.setValidUntil(in.validUntil());
     if (!publish) r.setStatus(RequestStatus.PENDING);
-    return qm.toDto(q, lines, pricing, publish ? publishQuote(r, q) : null);
+    return qm.toDto(q, lines, pricing, publish ? publishQuote(garage, r, q) : null);
   }
 
-  private String publishQuote(RequestEntity r, QuoteEntity q) {
+  private String publishQuote(GarageEntity garage, RequestEntity r, QuoteEntity q) {
     conflict(r.isOpen() && q.getStatus() == QuoteStatus.DRAFT, "Only an open request's draft can be published");
     require(q.getValidUntil() != null && q.getValidUntil().isAfter(Instant.now())
       && !quoteItems(q.getGarageId(), q.getId()).isEmpty(), "Valid expiry and items required");
     q.setStatus(QuoteStatus.PUBLISHED);
     q.setPublishedAt(Instant.now());
+    if (q.getFirstPublishedAt() == null) q.setFirstPublishedAt(q.getPublishedAt());
+    q.setGarageSnapshotJson(Snapshots.garage(garage, q.getPublishedAt()));
+    q.setCustomerSnapshotJson(Snapshots.at(r.getCustomerSnapshotJson(), q.getPublishedAt()));
+    q.setVehicleSnapshotJson(Snapshots.at(r.getVehicleSnapshotJson(), q.getPublishedAt()));
     r.setStatus(RequestStatus.AWAITING_CUSTOMER);
     return portalOrigin == null ? null : link(q);
   }
@@ -317,14 +329,14 @@ public class RequestQuoteService {
   }
 
   public QuoteDTO action(long g, long id, QuoteActionDTO in, String actor) {
-    garages.lockOrThrow(g);
+    var garage = garages.lockOrThrow(g);
     var q = qr.getOrThrow(g, id);
     var r = requestRepo.getOrThrow(g, q.getRequestId());
     String url = null;
     switch (in.action()) {
       case PUBLISH -> {
         if (q.effectiveStatus() == QuoteStatus.PUBLISHED) return quoteDto(q, true, null);
-        url = publishQuote(r, q);
+        url = publishQuote(garage, r, q);
       }
       case REISSUE_LINK -> {
         conflict(q.getStatus() == QuoteStatus.PUBLISHED && q.getValidUntil().isAfter(Instant.now()) && r.isOpen(), "Quote cannot be reissued");
@@ -353,7 +365,7 @@ public class RequestQuoteService {
       throw missing();
     if (accept != null) decision(q, accept, "PORTAL", null, null);
     var r = requestRepo.getOrThrow(garage.getId(), q.getRequestId());
-    var v = r.getVehicleSnapshotJson();
+    var v = q.getVehicleSnapshotJson() != null ? q.getVehicleSnapshotJson() : r.getVehicleSnapshotJson();
     String display = String.join(" ", List.of(Objects.toString(v.get("make"), ""), Objects.toString(v.get("model"), ""), Objects.toString(v.get("year"), ""))).trim();
     var lines = quoteItems(garage.getId(), q.getId());
     return qm.toPublic(q, display, lines, price(lines));

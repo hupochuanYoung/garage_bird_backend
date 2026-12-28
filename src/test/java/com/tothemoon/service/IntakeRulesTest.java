@@ -1,0 +1,94 @@
+package com.tothemoon.service;
+
+import com.tothemoon.dto.customer.CustomerDTO;
+import com.tothemoon.entity.*;
+import com.tothemoon.enums.*;
+import com.tothemoon.mapper.CustomerMapper;
+import com.tothemoon.repository.*;
+import junit.framework.TestCase;
+
+import java.lang.reflect.Proxy;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.List;
+
+public class IntakeRulesTest extends TestCase {
+  private final List<CustomerEntity> candidates = new ArrayList<>();
+  private final List<CustomerVehicleEntity> history = new ArrayList<>();
+
+  private <T> T repository(Class<T> type) {
+    return type.cast(Proxy.newProxyInstance(type.getClassLoader(), new Class<?>[]{type},
+        (proxy, method, args) -> switch (method.getName()) {
+          case "candidates" -> candidates;
+          case "findByGarageIdAndCustomerIdAndVehicleId" -> history;
+          case "saveAndFlush" -> {
+            history.add((CustomerVehicleEntity) args[0]);
+            yield args[0];
+          }
+          default -> throw new AssertionError(method);
+        }));
+  }
+
+  private ProfileService profiles() {
+    return new ProfileService(null, repository(CustomerRepository.class), null,
+        repository(CustomerVehicleRepository.class), null, new CustomerMapper(), null, null);
+  }
+
+  public void testExactMatchOnlyFillsMissingContactFields() {
+    CustomerEntity customer = new CustomerEntity();
+    customer.setId(5L);
+    customer.setName("Mary Murphy");
+    customer.setPhone("087-1234567");
+    candidates.add(customer);
+    var input = new CustomerDTO(null, " mary  MURPHY ", "871234567", "mary@example.org",
+        null, null, null, null);
+    assertSame(customer, profiles().resolveCustomer(1, input, false));
+    assertEquals("Mary Murphy", customer.getName());
+    assertEquals("087-1234567", customer.getPhone());
+    assertEquals("mary@example.org", customer.getEmail());
+    CustomerEntity other = new CustomerEntity();
+    other.setId(6L);
+    candidates.add(other);
+    try {
+      profiles().resolveCustomer(1, input, false);
+      fail("Ambiguous contacts require confirmation");
+    } catch (BusinessConflict expected) {
+      assertEquals("CUSTOMER_MATCH_REQUIRED", expected.getBody().getProperties().get("code"));
+    }
+  }
+
+  public void testRelinkRequiresConfirmationAndPreservesHistory() {
+    ProfileService service = profiles();
+    service.linkForIntake(1, 2, 3, false, null);
+    assertTrue(history.isEmpty());
+    service.linkForIntake(1, 2, 3, null, null);
+    assertEquals(VehicleRelationship.UNKNOWN, history.get(0).getRelationship());
+    history.get(0).setEndedAt(Instant.EPOCH);
+    service.linkForIntake(1, 2, 3, null, null);
+    assertEquals(1, history.size());
+    service.linkForIntake(1, 2, 3, true, VehicleRelationship.DRIVER);
+    service.linkForIntake(1, 2, 3, false, null);
+    assertEquals(2, history.size());
+    assertEquals(Instant.EPOCH, history.get(0).getEndedAt());
+    assertEquals(VehicleRelationship.DRIVER, history.get(1).getRelationship());
+  }
+
+  public void testServiceSnapshotAndDeletionAreIndependentOfBusinessStatus() {
+    var service = new GarageServiceEntity();
+    service.setName("Full Service");
+    service.setCategory(ServiceCategory.SERVICING);
+    service.setEstimatedMinutes(90);
+    var line = new JobItemEntity();
+    line.capture(service);
+    service.setName("Renamed");
+    service.setCategory(ServiceCategory.OTHER);
+    line.setDeletedAt(Instant.EPOCH);
+    assertEquals(JobItemStatus.PENDING, line.getStatus());
+    assertEquals("Full Service", line.getServiceName());
+    assertEquals("SERVICING", line.getServiceCategory());
+    assertEquals(Integer.valueOf(90), line.getEstimatedMinutes());
+    line.setDeletedAt(null);
+    line.setStatus(JobItemStatus.CANCELLED);
+    assertNull(line.getDeletedAt());
+  }
+}

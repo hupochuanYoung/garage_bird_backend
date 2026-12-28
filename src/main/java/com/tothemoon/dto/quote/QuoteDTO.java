@@ -31,9 +31,12 @@ public record QuoteDTO(
   Instant validUntil,
   @JsonProperty(access = JsonProperty.Access.READ_ONLY) Instant createdAt,
   @JsonProperty(access = JsonProperty.Access.READ_ONLY) Instant publishedAt,
+  @JsonProperty(access = JsonProperty.Access.READ_ONLY) Instant firstPublishedAt,
   @JsonProperty(access = JsonProperty.Access.READ_ONLY) Instant acceptedAt,
   @JsonProperty(access = JsonProperty.Access.READ_ONLY) Instant declinedAt,
-  @JsonProperty(access = JsonProperty.Access.READ_ONLY) ContactChannel decisionChannel
+  @JsonProperty(access = JsonProperty.Access.READ_ONLY) ContactChannel decisionChannel,
+  @JsonProperty(access = JsonProperty.Access.READ_ONLY) Boolean deleted,
+  @JsonProperty(access = JsonProperty.Access.READ_ONLY) java.time.Instant deletedAt
 ) {
   /**
    * On input, id and lineTotalCents are ignored (totals are computed server-side).
@@ -47,7 +50,9 @@ public record QuoteDTO(
     @NotNull String description,
     @NotNull @Positive Integer quantityHundredths,
     @NotNull @PositiveOrZero Integer vatRateBp,
-    @NotNull ItemUnit unit
+    @NotNull ItemUnit unit,
+    @JsonProperty(access = JsonProperty.Access.READ_ONLY) Boolean deleted,
+    @JsonProperty(access = JsonProperty.Access.READ_ONLY) java.time.Instant deletedAt
   ) {
   }
 }

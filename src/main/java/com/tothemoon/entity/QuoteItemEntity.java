@@ -14,7 +14,22 @@ import lombok.Setter;
 @NoArgsConstructor
 @Entity
 @Table(name = "quote_item")
+@org.hibernate.annotations.SQLRestriction("deleted_at is null")
 public class QuoteItemEntity {
+  @jakarta.persistence.Column(name = "deleted_at")
+  private java.time.Instant deletedAt;
+  private String serviceName;
+  private String serviceCategory;
+  private String pricingType;
+  private Integer estimatedMinutes;
+
+  public void capture(GarageServiceEntity service) {
+    serviceName = service.getName();
+    serviceCategory = service.getCategory().name();
+    pricingType = service.getPricingType().name();
+    estimatedMinutes = service.getEstimatedMinutes();
+  }
+
 
   @Id
   @GeneratedValue(strategy = GenerationType.IDENTITY)

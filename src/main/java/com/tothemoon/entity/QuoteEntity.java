@@ -19,7 +19,21 @@ import java.time.Instant;
 @NoArgsConstructor
 @Entity
 @Table(name = "quote")
+@org.hibernate.annotations.SQLRestriction("deleted_at is null and request_id in (select r.id from request r where r.deleted_at is null)")
 public class QuoteEntity {
+  @jakarta.persistence.Column(name = "deleted_at")
+  private java.time.Instant deletedAt;
+  @org.hibernate.annotations.JdbcTypeCode(org.hibernate.type.SqlTypes.JSON)
+  @jakarta.persistence.Column(name = "garage_snapshot_json", columnDefinition = "jsonb")
+  private java.util.Map<String, Object> garageSnapshotJson;
+  @org.hibernate.annotations.JdbcTypeCode(org.hibernate.type.SqlTypes.JSON)
+  @jakarta.persistence.Column(name = "customer_snapshot_json", columnDefinition = "jsonb")
+  private java.util.Map<String, Object> customerSnapshotJson;
+  @org.hibernate.annotations.JdbcTypeCode(org.hibernate.type.SqlTypes.JSON)
+  @jakarta.persistence.Column(name = "vehicle_snapshot_json", columnDefinition = "jsonb")
+  private java.util.Map<String, Object> vehicleSnapshotJson;
+  private java.time.Instant firstPublishedAt;
+
 
   @Id
   @GeneratedValue(strategy = GenerationType.IDENTITY)

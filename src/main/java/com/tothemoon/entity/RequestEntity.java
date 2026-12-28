@@ -22,7 +22,11 @@ import java.util.Map;
 @NoArgsConstructor
 @Entity
 @Table(name = "request")
+@org.hibernate.annotations.SQLRestriction("deleted_at is null")
 public class RequestEntity {
+  @jakarta.persistence.Column(name = "deleted_at")
+  private java.time.Instant deletedAt;
+
 
   @Id
   @GeneratedValue(strategy = GenerationType.IDENTITY)

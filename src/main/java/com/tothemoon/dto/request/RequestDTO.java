@@ -36,14 +36,18 @@ public record RequestDTO(
   @JsonProperty(access = JsonProperty.Access.READ_ONLY) QuoteStatus latestQuoteStatus,
   @JsonProperty(access = JsonProperty.Access.READ_ONLY) Instant latestQuoteValidUntil,
   @JsonProperty(access = JsonProperty.Access.READ_ONLY) Instant createdAt,
-  @JsonProperty(access = JsonProperty.Access.READ_ONLY) RequestClosedReason closedReason
+  @JsonProperty(access = JsonProperty.Access.READ_ONLY) RequestClosedReason closedReason,
+  @JsonProperty(access = JsonProperty.Access.READ_ONLY) Boolean deleted,
+  @JsonProperty(access = JsonProperty.Access.READ_ONLY) java.time.Instant deletedAt
 ) {
   public record RequestItemDTO(
     Long serviceId,
     String description,
     String note,
     @Positive Integer quantityHundredths,
-    @JsonProperty(access = JsonProperty.Access.READ_ONLY) Integer defaultVatRateBp
+    @JsonProperty(access = JsonProperty.Access.READ_ONLY) Integer defaultVatRateBp,
+    @JsonProperty(access = JsonProperty.Access.READ_ONLY) Boolean deleted,
+    @JsonProperty(access = JsonProperty.Access.READ_ONLY) java.time.Instant deletedAt
   ) {
   }
 }

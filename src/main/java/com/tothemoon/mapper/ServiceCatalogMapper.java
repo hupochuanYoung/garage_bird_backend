@@ -11,7 +11,7 @@ import org.springframework.stereotype.Component;
 @Component
 public class ServiceCatalogMapper {
   public ServiceDTO toDto(GarageServiceEntity s) {
-    return new ServiceDTO(s.getId(), s.getDefaultPriceCents(), s.getName(), s.getDescription(), s.getCategory(), s.getOrigin(), s.getPricingType(), s.getUnit(), s.getDefaultVatRateBp(), s.getEstimatedMinutes(), s.getSortOrder(), s.getActive(), s.getVisibleOnline(), s.getBookableOnline());
+    return new ServiceDTO(s.getId(), s.getDefaultPriceCents(), s.getName(), s.getDescription(), s.getCategory(), s.getOrigin(), s.getPricingType(), s.getUnit(), s.getDefaultVatRateBp(), s.getEstimatedMinutes(), s.getSortOrder(), s.getActive(), s.getVisibleOnline(), s.getBookableOnline(), s.getDeletedAt() != null, s.getDeletedAt());
   }
 
   public PublicServiceDTO toPublicDto(GarageServiceEntity s) {

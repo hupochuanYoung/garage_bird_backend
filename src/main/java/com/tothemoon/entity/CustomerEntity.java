@@ -20,6 +20,7 @@ import java.time.Instant;
 @Table(name = "customer")
 public class CustomerEntity {
 
+
   @Id
   @GeneratedValue(strategy = GenerationType.IDENTITY)
   @Column(name = "id")
@@ -44,8 +45,8 @@ public class CustomerEntity {
   @Column(name = "internal_note", columnDefinition = "text")
   private String internalNote;
 
-  @Column(name = "archived_at")
-  private Instant archivedAt;
+  @Column(name = "deleted_at")
+  private Instant deletedAt;
 
   @CreationTimestamp
   @Column(name = "created_at", nullable = false, updatable = false)

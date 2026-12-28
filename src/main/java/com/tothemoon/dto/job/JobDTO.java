@@ -39,7 +39,9 @@ public record JobDTO(
   OdometerUnit odometerUnit,
   @PositiveOrZero Long itemsVersion,
   @Valid List<JobItemDTO> items,
-  @JsonProperty(access = JsonProperty.Access.READ_ONLY) @Valid List<JobStatusChangeDTO> timeline
+  @JsonProperty(access = JsonProperty.Access.READ_ONLY) @Valid List<JobStatusChangeDTO> timeline,
+  @JsonProperty(access = JsonProperty.Access.READ_ONLY) Boolean deleted,
+  @JsonProperty(access = JsonProperty.Access.READ_ONLY) java.time.Instant deletedAt
 ) {
   /** A missing ID adds a line. A saved ID retains its server-side snapshots. */
   public record JobItemDTO(
@@ -54,7 +56,9 @@ public record JobDTO(
     @Positive Integer quantityHundredths,
     @PositiveOrZero Integer vatRateBp,
     ItemUnit unit,
-    JobItemStatus status
+    JobItemStatus status,
+    @JsonProperty(access = JsonProperty.Access.READ_ONLY) Boolean deleted,
+    @JsonProperty(access = JsonProperty.Access.READ_ONLY) java.time.Instant deletedAt
   ) {
   }
 

@@ -13,7 +13,25 @@ import lombok.Setter;
 @NoArgsConstructor
 @Entity
 @Table(name = "request_item")
+@org.hibernate.annotations.SQLRestriction("deleted_at is null")
 public class RequestItemEntity {
+  @jakarta.persistence.Column(name = "deleted_at")
+  private java.time.Instant deletedAt;
+  private String serviceName;
+  private String serviceCategory;
+  private String pricingType;
+  private Integer estimatedMinutes;
+  @jakarta.persistence.Enumerated(jakarta.persistence.EnumType.STRING)
+  private com.tothemoon.enums.ItemUnit unit;
+
+  public void capture(GarageServiceEntity service) {
+    serviceName = service.getName();
+    serviceCategory = service.getCategory().name();
+    pricingType = service.getPricingType().name();
+    estimatedMinutes = service.getEstimatedMinutes();
+    unit = service.getUnit();
+  }
+
 
   @Id
   @GeneratedValue(strategy = GenerationType.IDENTITY)

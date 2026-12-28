@@ -16,7 +16,10 @@ import org.springframework.stereotype.Component;
 public class AccessAspect {
   private final CurrentUser currentUser;
 
-  public AccessAspect(CurrentUser currentUser) {
+  private final com.tothemoon.repository.GarageRepository garages;
+
+  public AccessAspect(CurrentUser currentUser, com.tothemoon.repository.GarageRepository garages) {
+    this.garages = garages;
     this.currentUser = currentUser;
   }
 
@@ -31,7 +34,9 @@ public class AccessAspect {
   }
 
   private Object proceed(ProceedingJoinPoint call, boolean admin) throws Throwable {
-    authorize(garageId(call), admin);
+    long garageId = garageId(call);
+    authorize(garageId, admin);
+    garages.getOrThrow(garageId);
     currentUser.set(CurrentUser.TEST_USER);
     try {
       return call.proceed();

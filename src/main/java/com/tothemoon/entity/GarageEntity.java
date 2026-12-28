@@ -18,7 +18,12 @@ import java.time.Instant;
 @NoArgsConstructor
 @Entity
 @Table(name = "garage")
+@org.hibernate.annotations.SQLRestriction("deleted_at is null")
 public class GarageEntity {
+  @jakarta.persistence.Column(name = "deleted_at")
+  private java.time.Instant deletedAt;
+  private long lastJobSequence;
+
 
   @Id
   @GeneratedValue(strategy = GenerationType.IDENTITY)

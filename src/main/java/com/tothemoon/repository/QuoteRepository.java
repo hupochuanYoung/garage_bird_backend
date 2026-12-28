@@ -14,6 +14,22 @@ import java.util.List;
 import java.util.Optional;
 
 public interface QuoteRepository extends TenantRepository<QuoteEntity> {
+  @org.springframework.data.jpa.repository.Modifying
+  @Query(value = """
+      insert into audit_log (garage_id, entity_type, entity_id, action, actor_type,
+                             user_id, user_snapshot_json, changes_json, created_at)
+      select q.garage_id, 'QUOTE', q.id, 'REVISE', coalesce(actor->>'type','SYSTEM'),
+             actor->>'id', actor->'snapshot',
+             jsonb_build_object('before', (to_jsonb(q) - 'public_token_hash' - 'public_token_expires_at')
+               || jsonb_build_object('items', coalesce((
+                 select jsonb_agg(to_jsonb(i) order by i.sort_order,i.id)
+                 from quote_item i where i.garage_id=q.garage_id and i.quote_id=q.id
+                   and i.deleted_at is null), cast('[]' as jsonb)))), clock_timestamp()
+      from quote q cross join (select cast(nullif(current_setting('garage.actor',true),'') as jsonb) actor) a
+      where q.garage_id=:g and q.id=:id and q.deleted_at is null
+      """, nativeQuery = true)
+  int preservePublished(@Param("g") long garageId, @Param("id") long quoteId);
+
 
   List<QuoteEntity> findByGarageIdAndRequestIdIn(Long garageId, List<Long> requestIds);
 

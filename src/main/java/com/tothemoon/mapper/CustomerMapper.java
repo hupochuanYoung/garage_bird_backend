@@ -13,7 +13,7 @@ import java.util.Map;
 @Component
 public class CustomerMapper {
   public CustomerDTO toDto(CustomerEntity customer, boolean detail) {
-    return new CustomerDTO(customer.getId(), customer.getName(), customer.getPhone(), customer.getEmail(), detail ? customer.getInternalNote() : null, customer.getPreferredContact(), customer.getArchivedAt() != null, customer.getArchivedAt());
+    return new CustomerDTO(customer.getId(), customer.getName(), customer.getPhone(), customer.getEmail(), detail ? customer.getInternalNote() : null, customer.getPreferredContact(), customer.getDeletedAt() != null, customer.getDeletedAt());
   }
 
   public CustomerEntity fromCreate(Long garageId, CustomerDTO in) {
@@ -39,9 +39,6 @@ public class CustomerMapper {
     customer.setEmail(TextUtils.trimToNull(in.email()));
     customer.setPreferredContact(in.preferredContact());
     customer.setInternalNote(TextUtils.trimToNull(in.internalNote()));
-    // Client only signals archived/not; the timestamp is always server-generated.
-    if (Boolean.TRUE.equals(in.archived()) && customer.getArchivedAt() == null) customer.setArchivedAt(Instant.now());
-    if (Boolean.FALSE.equals(in.archived())) customer.setArchivedAt(null);
   }
 
   /**

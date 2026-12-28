@@ -32,7 +32,7 @@ public class JobIntakeTest extends TestCase {
 
   public void testContactPatchRejectsProfileAdministrationFields() throws Exception {
     ObjectMapper json = new ObjectMapper();
-    for (String field : new String[]{"id", "archived", "internalNote", "preferredContact"}) {
+    for (String field : new String[]{"id", "deleted", "deletedAt", "archived", "internalNote", "preferredContact"}) {
       try {
         json.readValue("{\"customerId\":1,\"customerChanges\":{\"" + field + "\":true}}", CreateJobDTO.class);
         fail("Unexpected writable field: " + field);

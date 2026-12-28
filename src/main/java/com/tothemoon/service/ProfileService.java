@@ -10,6 +10,7 @@ import com.tothemoon.entity.CustomerVehicleEntity;
 import com.tothemoon.entity.GarageServiceEntity;
 import com.tothemoon.entity.VehicleEntity;
 import com.tothemoon.enums.PricingType;
+import com.tothemoon.enums.VehicleRelationship;
 import com.tothemoon.enums.ServiceCategory;
 import com.tothemoon.mapper.CustomerMapper;
 import com.tothemoon.mapper.ServiceCatalogMapper;
@@ -50,17 +51,71 @@ public class ProfileService {
     this.sm = sm;
   }
 
-  public PageDTO<CustomerDTO> customers(long g, String search, Boolean archived, int p, int size) {
-    return toPage(customers.filter(g, Boolean.TRUE.equals(archived), Boolean.FALSE.equals(archived), TextUtils.likePattern(search), pageable(p, size)), e -> cm.toDto(e, false));
+  public PageDTO<CustomerDTO> customers(long g, String search, Boolean deleted, int p, int size) {
+    return toPage(customers.filter(g, Boolean.TRUE.equals(deleted), !Boolean.TRUE.equals(deleted), TextUtils.likePattern(search), pageable(p, size)), e -> cm.toDto(e, false));
   }
 
   public CustomerDTO customer(long g, long id) {
     return cm.toDto(customers.getOrThrow(g, id), true);
   }
 
+  private static String normalized(String value) {
+    var text = TextUtils.trimToNull(value);
+    return text == null ? null : text.replaceAll("\\s+", " ").toLowerCase(java.util.Locale.ROOT);
+  }
+
+  private static String digits(String value) {
+    return value == null ? null : TextUtils.trimToNull(value.replaceAll("[^0-9]", "").replaceFirst("^0(?=[1-9])", ""));
+  }
+
+  private static boolean disagrees(String a, String b) {
+    return a != null && b != null && !a.equals(b);
+  }
+
+  // JobService holds the garage write lock while matching and saving.
+  CustomerEntity resolveCustomer(long g, CustomerDTO input, boolean confirmNew) {
+    String name = normalized(input.name());
+    String phone = digits(input.phone());
+    String email = normalized(input.email());
+    if (confirmNew || phone == null && email == null) return createCustomer(g, input);
+    var matches = customers.candidates(g, email, phone);
+    if (matches.isEmpty()) return createCustomer(g, input);
+    var candidate = matches.get(0);
+    if (matches.size() != 1 || name == null || !name.equals(normalized(candidate.getName()))
+        || disagrees(phone, digits(candidate.getPhone())) || disagrees(email, normalized(candidate.getEmail()))) {
+      throw new BusinessConflict("CUSTOMER_MATCH_REQUIRED", "Select an existing customer or confirm creation")
+          .with("candidateIds", matches.stream().map(CustomerEntity::getId).toList());
+    }
+    if (TextUtils.trimToNull(candidate.getPhone()) == null) candidate.setPhone(TextUtils.trimToNull(input.phone()));
+    if (TextUtils.trimToNull(candidate.getEmail()) == null) candidate.setEmail(TextUtils.trimToNull(input.email()));
+    return candidate;
+  }
+
+  void linkForIntake(long garageId, long customerId, long vehicleId, Boolean linkVehicle,
+                     VehicleRelationship relationship) {
+    require(!Boolean.FALSE.equals(linkVehicle) || relationship == null, "Relationship requires a link");
+    var history = links.findByGarageIdAndCustomerIdAndVehicleId(garageId, customerId, vehicleId);
+    for (var link : history) {
+      if (link.getEndedAt() == null) {
+        conflict(relationship == null || relationship == link.getRelationship(), "Use vehicle update to change relationship");
+        return;
+      }
+    }
+    if (Boolean.FALSE.equals(linkVehicle) || !history.isEmpty() && linkVehicle == null) {
+      require(relationship == null, "Explicitly confirm relinking");
+      return;
+    }
+    var link = new CustomerVehicleEntity();
+    link.setGarageId(garageId);
+    link.setCustomerId(customerId);
+    link.setVehicleId(vehicleId);
+    link.setRelationship(relationship == null ? VehicleRelationship.UNKNOWN : relationship);
+    links.saveAndFlush(link);
+  }
+
   public CustomerEntity createCustomer(long g, CustomerDTO in) {
     garages.lockOrThrow(g);
-    require(!Boolean.TRUE.equals(in.archived()), "New customer cannot be archived");
+    require(!Boolean.TRUE.equals(in.deleted()), "New customer cannot be deleted");
     require(TextUtils.trimToNull(in.name()) != null || TextUtils.trimToNull(in.phone()) != null || TextUtils.trimToNull(in.email()) != null, "Customer identity required");
     return customers.saveAndFlush(cm.fromCreate(g, in));
   }
@@ -83,17 +138,22 @@ public class ProfileService {
     return new VehicleCatalogDTO(makes);
   }
 
-  public PageDTO<VehicleDTO> vehicles(long g, String search, Long customerId, int p, int size) {
+  public PageDTO<VehicleDTO> vehicles(long g, String search, Long customerId, Boolean deleted, int p, int size) {
     if (customerId != null) customers.getOrThrow(g, customerId);
     String reg = TextUtils.normalizeReg(search);
-    return toPage(vehicles.filter(g, customerId, TextUtils.likePattern(search), reg == null ? null : "%" + reg + "%", pageable(p, size)), e -> vm.toDto(e, null));
+    return toPage(vehicles.filter(g, Boolean.TRUE.equals(deleted), customerId, TextUtils.likePattern(search), reg == null ? null : "%" + reg + "%", pageable(p, size)), e -> vm.toDto(e, null));
   }
 
   public VehicleDTO vehicle(long g, long id) {
     var vehicle = vehicles.getOrThrow(g, id);
     var customers = links.findByGarageIdAndVehicleIdAndEndedAtIsNullOrderByIdAsc(g, id).stream()
+      .filter(link -> visibleCustomer(g, link.getCustomerId()))
       .map(link -> new VehicleDTO.CustomerLink(link.getCustomerId(), link.getRelationship())).toList();
     return vm.toDto(vehicle, customers);
+  }
+
+  private boolean visibleCustomer(long g, long id) {
+    return customers.findByGarageIdAndId(g, id).filter(c -> c.getDeletedAt() == null).isPresent();
   }
 
   private void vehicleIdentity(VehicleEntity vehicle) {
@@ -132,7 +192,7 @@ public class ProfileService {
       var link = active.remove(row.customerId());
       if (link == null) {
         var customer = customers.getOrThrow(g, row.customerId());
-        conflict(customer.getArchivedAt() == null, "Customer is archived");
+        conflict(customer.getDeletedAt() == null, "Customer is deleted");
         link = new CustomerVehicleEntity();
         link.setGarageId(g);
         link.setVehicleId(vehicleId);
@@ -144,7 +204,7 @@ public class ProfileService {
       }
     }
     var now = Instant.now();
-    active.values().forEach(link -> link.setEndedAt(now));
+    active.values().stream().filter(link -> visibleCustomer(g, link.getCustomerId())).forEach(link -> link.setEndedAt(now));
     links.flush();
   }
 

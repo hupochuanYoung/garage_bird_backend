@@ -28,6 +28,8 @@ public record ServiceDTO(
   Integer sortOrder,
   Boolean active,
   Boolean visibleOnline,
-  Boolean bookableOnline
+  Boolean bookableOnline,
+  @JsonProperty(access = JsonProperty.Access.READ_ONLY) Boolean deleted,
+  @JsonProperty(access = JsonProperty.Access.READ_ONLY) java.time.Instant deletedAt
 ) {
 }

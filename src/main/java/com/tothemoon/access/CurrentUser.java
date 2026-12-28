@@ -20,6 +20,10 @@ public class CurrentUser {
     name.remove();
   }
 
+  public java.util.Optional<String> staffIdentity() {
+    return java.util.Optional.ofNullable(name.get());
+  }
+
   public String name() {
     String value = name.get();
     if (value == null) throw new IllegalStateException("No staff user: API is missing @RequireStaff or @RequireGarageAdmin");

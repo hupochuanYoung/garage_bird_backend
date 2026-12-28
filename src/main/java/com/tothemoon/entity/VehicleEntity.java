@@ -22,6 +22,9 @@ import java.time.LocalDate;
 @Entity
 @Table(name = "vehicle")
 public class VehicleEntity {
+  @jakarta.persistence.Column(name = "deleted_at")
+  private java.time.Instant deletedAt;
+
 
   @Id
   @GeneratedValue(strategy = GenerationType.IDENTITY)
