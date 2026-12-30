@@ -7,8 +7,6 @@ import com.tothemoon.entity.RequestEntity;
 import com.tothemoon.entity.RequestItemEntity;
 import com.tothemoon.enums.RequestStatus;
 import com.tothemoon.util.TextUtils;
-import com.tothemoon.enums.ServiceCategory;
-import com.tothemoon.enums.PricingType;
 import org.springframework.stereotype.Component;
 
 import java.util.List;
@@ -24,8 +22,7 @@ public class RequestMapper {
 
   public RequestItemDTO toItemDto(RequestItemEntity i, Integer rate) {
     return new RequestItemDTO(i.getServiceId(), i.getDescription(), i.getNote(), i.getQuantityHundredths(), rate, i.getDeletedAt() != null, i.getDeletedAt(),
-      i.getServiceName(), i.getServiceCategory() == null ? null : ServiceCategory.valueOf(i.getServiceCategory()),
-      i.getPricingType() == null ? null : PricingType.valueOf(i.getPricingType()), i.getEstimatedMinutes(), i.getUnit());
+      SnapshotMapper.toServiceDto(i.getServiceSnapshot()), i.getUnit());
   }
 
   public RequestItemEntity fromItemInput(

@@ -32,4 +32,7 @@ public record ServiceDTO(
   @JsonProperty(access = JsonProperty.Access.READ_ONLY) Boolean deleted,
   @JsonProperty(access = JsonProperty.Access.READ_ONLY) java.time.Instant deletedAt
 ) {
+  /** Read-only catalog data captured when the line was created. */
+  public record ServiceSnapshot(int schemaVersion, java.time.Instant snapshotAt, String name,
+      ServiceCategory category, PricingType pricingType, Integer estimatedMinutes) {}
 }

@@ -11,6 +11,16 @@ public class V7ContractTest extends TestCase {
   try (var migration = getClass().getResourceAsStream("/db/migration/V1__init_schema.sql")) {
    assertNotNull(migration);
    String schema = new String(migration.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8);
+   for (String table : List.of("request_item", "quote_item", "job_item")) {
+    int start = schema.indexOf("CREATE TABLE " + table + " (");
+    String definition = schema.substring(start, schema.indexOf("\n);", start));
+    assertTrue(definition.contains("service_snapshot jsonb"));
+    assertTrue(definition.contains("unit varchar"));
+    assertFalse(definition.contains("service_name varchar"));
+    assertFalse(definition.contains("service_category varchar"));
+    assertFalse(definition.contains("pricing_type varchar"));
+    assertFalse(definition.contains("estimated_minutes integer"));
+   }
    assertTrue(schema.contains("UNIQUE (garage_id, quote_id, revision)"));
    assertTrue(schema.contains("FOREIGN KEY (garage_id, quote_id, quoted_revision)"));
    assertTrue(schema.contains("CHECK ((quote_id IS NULL) = (quoted_revision IS NULL))"));

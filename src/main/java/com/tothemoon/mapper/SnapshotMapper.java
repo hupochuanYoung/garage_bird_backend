@@ -6,6 +6,10 @@ import com.tothemoon.enums.FuelType;
 import com.tothemoon.enums.Transmission;
 import org.springframework.stereotype.Component;
 
+import com.tothemoon.dto.service.ServiceDTO.ServiceSnapshot;
+import com.tothemoon.enums.PricingType;
+import com.tothemoon.enums.ServiceCategory;
+import java.time.Instant;
 import java.util.Map;
 
 @Component
@@ -29,6 +33,13 @@ public class SnapshotMapper {
     } catch (IllegalArgumentException ex) {
       return null;
     }
+  }
+
+  public static ServiceSnapshot toServiceDto(Map<String, Object> json) {
+    if (json == null) return null;
+    return new ServiceSnapshot(intVal(json.get("schema_version")), Instant.parse(str(json.get("snapshot_at"))),
+        str(json.get("name")), ServiceCategory.valueOf(str(json.get("category"))),
+        PricingType.valueOf(str(json.get("pricing_type"))), intVal(json.get("estimated_minutes")));
   }
 
   public ContactDTO toCustomerDto(Map<String, Object> json) {

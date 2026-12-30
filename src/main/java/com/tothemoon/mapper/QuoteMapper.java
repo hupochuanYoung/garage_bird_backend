@@ -10,12 +10,11 @@ import com.tothemoon.util.PricingCalculator.LineAmounts;
 import com.tothemoon.util.PricingCalculator.Summary;
 import java.util.stream.IntStream;
 import com.tothemoon.util.TextUtils;
-import com.tothemoon.enums.ServiceCategory;
 import com.tothemoon.enums.QuoteStatus;
-import com.tothemoon.enums.PricingType;
 import org.springframework.stereotype.Component;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.*;
 import com.fasterxml.jackson.databind.json.JsonMapper;
 import com.tothemoon.dto.common.*;
@@ -29,8 +28,7 @@ public class QuoteMapper {
   private QuoteItemDTO toItemDto(QuoteItemEntity i, LineAmounts amounts) {
     return new QuoteItemDTO(i.getId(), i.getServiceId(), i.getUnitPriceCents(), amounts.grossCents(),
       amounts.vatCents(), i.getDescription(), i.getQuantityHundredths(), i.getVatRateBp(), i.getUnit(), i.getDeletedAt() != null, i.getDeletedAt(),
-      i.getServiceName(), i.getServiceCategory() == null ? null : ServiceCategory.valueOf(i.getServiceCategory()),
-      i.getPricingType() == null ? null : PricingType.valueOf(i.getPricingType()), i.getEstimatedMinutes());
+      SnapshotMapper.toServiceDto(i.getServiceSnapshot()));
   }
 
   private final SnapshotMapper snapshots = new SnapshotMapper();
@@ -74,6 +72,13 @@ public class QuoteMapper {
     } catch (JsonProcessingException failure) {
       throw new IllegalStateException("Cannot serialize quote revision", failure);
     }
+  }
+
+  /** Preserve the original timestamp and version when copying published work into a job. */
+  public static Map<String, Object> serviceSnapshot(QuoteItemDTO item) {
+    if (item.serviceSnapshot() == null) return null;
+    return STORAGE.convertValue(item.serviceSnapshot(),
+        new TypeReference<Map<String, Object>>() {});
   }
 
   public static PublishedQuote restore(String json) {

@@ -26,7 +26,7 @@ public class JobMapper {
   }
 
   public JobItemDTO toItemDto(JobItemEntity i, LineAmounts amounts) {
-    return new JobItemDTO(i.getId(), i.getServiceId(), i.getUnitPriceCents(), amounts.grossCents(), amounts.vatCents(), i.getDescription(), i.getNote(), i.getItemType(), i.getQuantityHundredths(), i.getVatRateBp(), i.getUnit(), i.getStatus(), i.getDeletedAt() != null, i.getDeletedAt());
+    return new JobItemDTO(i.getId(), i.getServiceId(), SnapshotMapper.toServiceDto(i.getServiceSnapshot()), i.getUnitPriceCents(), amounts.grossCents(), amounts.vatCents(), i.getDescription(), i.getNote(), i.getItemType(), i.getQuantityHundredths(), i.getVatRateBp(), i.getUnit(), i.getStatus(), i.getDeletedAt() != null, i.getDeletedAt());
   }
 
   public JobStatusChangeDTO toStatusChangeDto(JobStatusChangeEntity c) {

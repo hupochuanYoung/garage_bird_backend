@@ -212,22 +212,56 @@ public class QuoteWorkflowTest extends TestCase {
     assertEquals(QuoteStatus.PUBLISHED, quote.getStatus());
   }
 
+  public void testCatalogSnapshotSurvivesPublicationAndJobCopy() throws Exception {
+    var existing = lines.get(0);
+    existing.setServiceId(9L);
+    var catalogService = new GarageServiceEntity();
+    catalogService.setName("Original service");
+    catalogService.setCategory(ServiceCategory.BRAKES);
+    catalogService.setPricingType(PricingType.FIXED);
+    existing.capture(catalogService);
+    var json = new ObjectMapper().findAndRegisterModules();
+    var input = json.readValue("""
+      {"items":[{"id":10,"serviceId":9,"unit":"JOB","quantityHundredths":100,
+       "description":"Pads","unitPriceCents":5000,"vatRateBp":2300}],"validUntil":"%s"}
+      """.formatted(edit.validUntil()), QuoteDTO.class);
+    var result = service.updateQuote(1, 3, input, true);
+    var wire = json.valueToTree(result);
+    assertEquals("FIXED", wire.at("/items/0/serviceSnapshot/pricingType").asText());
+    assertFalse(wire.at("/items/0").has("serviceName"));
+    var storage = json.readTree(versions.get(0));
+    assertEquals("BRAKES", storage.at("/items/0/service_snapshot/category").asText());
+    assertTrue(storage.at("/items/0/service_snapshot/estimated_minutes").isNull());
+    catalogService.setCategory(ServiceCategory.OTHER);
+    var historical = service.quote(1, 3, 1).items().get(0);
+    var copied = QuoteMapper.serviceSnapshot(historical);
+    assertEquals(existing.getServiceSnapshot(), copied);
+    var jobItem = new JobItemEntity();
+    jobItem.setServiceSnapshot(copied);
+    var jobMapper = new com.tothemoon.mapper.JobMapper(new com.tothemoon.mapper.SnapshotMapper());
+    var amounts = com.tothemoon.util.PricingCalculator.line(5000L, 100, 2300);
+    assertEquals(historical.serviceSnapshot(), jobMapper.toItemDto(jobItem, amounts).serviceSnapshot());
+  }
+
   public void testItemOwnershipAndCatalogSnapshot() throws Exception {
     var existing = lines.get(0);
     existing.setServiceId(9L);
-    existing.setServiceName("Original service");
-    existing.setServiceCategory("BRAKES");
+    var catalogService = new GarageServiceEntity();
+    catalogService.setName("Original service");
+    catalogService.setCategory(ServiceCategory.BRAKES);
+    existing.capture(catalogService);
+    catalogService.setName("Renamed");
     existing.setUnit(ItemUnit.JOB);
     var mapper = new ObjectMapper().findAndRegisterModules();
     String line = """
-      {"id":10,"serviceId":9,"serviceName":"Forged","unit":"JOB","quantityHundredths":100,
+      {"id":10,"serviceId":9,"serviceSnapshot":{"name":"Forged"},"unit":"JOB","quantityHundredths":100,
        "description":"Pads","unitPriceCents":5000,"vatRateBp":2300}
       """;
     var update = mapper.readValue("{\"items\":[" + line + "]}", QuoteDTO.class);
-    assertNull(update.items().get(0).serviceName());
+    assertNull(update.items().get(0).serviceSnapshot());
     var result = service.updateQuote(1, 3, update, false);
-    assertEquals("Original service", result.items().get(0).serviceName());
-    assertEquals(ServiceCategory.BRAKES, result.items().get(0).serviceCategory());
+    assertEquals("Original service", result.items().get(0).serviceSnapshot().name());
+    assertEquals(ServiceCategory.BRAKES, result.items().get(0).serviceSnapshot().category());
     assertEquals(1, lines.size());
     try {
       service.updateQuote(1, 3, mapper.readValue("{\"items\":[" + line + "," + line + "]}", QuoteDTO.class), false);
@@ -242,18 +276,21 @@ public class QuoteWorkflowTest extends TestCase {
 
   public void testRequestCatalogAttributesAreHistorical() {
     var line = new RequestItemEntity();
-    line.setServiceName("Original");
-    line.setPricingType("FIXED");
-    line.setServiceCategory("BRAKES");
-    line.setUnit(ItemUnit.JOB);
-    line.setEstimatedMinutes(50);
+    var catalogService = new GarageServiceEntity();
+    catalogService.setName("Original");
+    catalogService.setPricingType(PricingType.FIXED);
+    catalogService.setCategory(ServiceCategory.BRAKES);
+    catalogService.setUnit(ItemUnit.JOB);
+    catalogService.setEstimatedMinutes(50);
+    line.capture(catalogService);
+    catalogService.setEstimatedMinutes(90);
     var mapper = new com.tothemoon.mapper.RequestMapper(new com.tothemoon.mapper.SnapshotMapper());
     var item = mapper.toItemDto(line, 2300);
-    assertEquals("Original", item.serviceName());
-    assertEquals(PricingType.FIXED, item.pricingType());
-    assertEquals(ServiceCategory.BRAKES, item.serviceCategory());
+    assertEquals("Original", item.serviceSnapshot().name());
+    assertEquals(PricingType.FIXED, item.serviceSnapshot().pricingType());
+    assertEquals(ServiceCategory.BRAKES, item.serviceSnapshot().category());
     assertEquals(ItemUnit.JOB, item.unit());
-    assertEquals(Integer.valueOf(50), item.estimatedMinutes());
+    assertEquals(Integer.valueOf(50), item.serviceSnapshot().estimatedMinutes());
   }
 
   public void testVersionBlocksDeletionEvenWithoutTimestamps() {

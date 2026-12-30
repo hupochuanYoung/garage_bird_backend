@@ -348,10 +348,7 @@ public class JobService {
         jobItem.setQuoteItemId(sourceItem.id());
         jobItem.setServiceId(sourceItem.serviceId());
         jobItem.setDescription(sourceItem.description());
-        jobItem.setServiceName(sourceItem.serviceName());
-        jobItem.setServiceCategory(sourceItem.serviceCategory() == null ? null : sourceItem.serviceCategory().name());
-        jobItem.setPricingType(sourceItem.pricingType() == null ? null : sourceItem.pricingType().name());
-        jobItem.setEstimatedMinutes(sourceItem.estimatedMinutes());
+        jobItem.setServiceSnapshot(QuoteMapper.serviceSnapshot(sourceItem));
         jobItem.setQuantityHundredths(sourceItem.quantityHundredths());
         jobItem.setUnit(sourceItem.unit());
         jobItem.setUnitPriceCents(sourceItem.unitPriceCents());
@@ -366,10 +363,9 @@ public class JobService {
         jobItem.setJobId(job.getId());
         jobItem.setServiceId(sourceItem.getServiceId());
         jobItem.setDescription(sourceItem.getDescription());
-        jobItem.setServiceName(sourceItem.getServiceName());
-        jobItem.setServiceCategory(sourceItem.getServiceCategory());
-        jobItem.setPricingType(sourceItem.getPricingType());
-        jobItem.setEstimatedMinutes(sourceItem.getEstimatedMinutes());
+        if (sourceItem.getServiceSnapshot() != null) {
+          jobItem.setServiceSnapshot(new LinkedHashMap<>(sourceItem.getServiceSnapshot()));
+        }
         jobItem.setQuantityHundredths(sourceItem.getQuantityHundredths());
         jobItem.setSortOrder(order++);
         if (sourceItem.getServiceId() != null) {
@@ -517,7 +513,8 @@ public class JobService {
   private void recordServiceDate(GarageEntity garage, JobEntity job, List<JobItemEntity> lines,
                                  List<JobStatusChangeEntity> timeline) {
     boolean servicing = lines.stream().anyMatch(line -> line.getStatus() == JobItemStatus.COMPLETED
-        && ServiceCategory.SERVICING.name().equals(line.getServiceCategory()));
+        && line.getServiceSnapshot() != null
+        && ServiceCategory.SERVICING.name().equals(line.getServiceSnapshot().get("category")));
     if (!servicing) return;
 
     // Moving the card back and forth must not advance the vehicle's service date.

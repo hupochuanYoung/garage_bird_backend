@@ -17,18 +17,14 @@ import lombok.Setter;
 public class RequestItemEntity {
   @jakarta.persistence.Column(name = "deleted_at")
   private java.time.Instant deletedAt;
-  private String serviceName;
-  private String serviceCategory;
-  private String pricingType;
-  private Integer estimatedMinutes;
+  @org.hibernate.annotations.JdbcTypeCode(org.hibernate.type.SqlTypes.JSON)
+  @Column(name = "service_snapshot", columnDefinition = "jsonb", updatable = false)
+  private java.util.Map<String, Object> serviceSnapshot;
   @jakarta.persistence.Enumerated(jakarta.persistence.EnumType.STRING)
   private com.tothemoon.enums.ItemUnit unit;
 
   public void capture(GarageServiceEntity service) {
-    serviceName = service.getName();
-    serviceCategory = service.getCategory().name();
-    pricingType = service.getPricingType().name();
-    estimatedMinutes = service.getEstimatedMinutes();
+    serviceSnapshot = service.snapshot();
     unit = service.getUnit();
   }
 

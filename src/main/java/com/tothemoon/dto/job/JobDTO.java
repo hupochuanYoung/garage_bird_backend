@@ -1,6 +1,7 @@
 package com.tothemoon.dto.job;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
+import com.tothemoon.dto.service.ServiceDTO.ServiceSnapshot;
 import com.tothemoon.dto.common.PricingDTO;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import com.tothemoon.dto.common.ContactDTO;
@@ -48,6 +49,7 @@ public record JobDTO(
   public record JobItemDTO(
     Long id,
     Long serviceId,
+    @JsonProperty(access = JsonProperty.Access.READ_ONLY) ServiceSnapshot serviceSnapshot,
     @PositiveOrZero Long unitPriceCents,
     @JsonProperty(access = JsonProperty.Access.READ_ONLY) Long lineTotalCents,
     @JsonProperty(access = JsonProperty.Access.READ_ONLY) Long lineVatCents,

@@ -86,6 +86,18 @@ public class GarageServiceEntity {
   @Column(name = "updated_at", nullable = false)
   private Instant updatedAt;
 
+  /** Freeze only the catalog attributes shared by all three types of line. */
+  public java.util.Map<String, Object> snapshot() {
+    var values = new java.util.LinkedHashMap<String, Object>();
+    values.put("schema_version", 1);
+    values.put("snapshot_at", Instant.now().toString());
+    values.put("name", name);
+    values.put("category", category.name());
+    values.put("pricing_type", pricingType.name());
+    values.put("estimated_minutes", estimatedMinutes);
+    return values;
+  }
+
   @Override
   public boolean equals(Object o) {
     return this == o || (o instanceof GarageServiceEntity other && id != null && id.equals(other.id));

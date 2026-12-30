@@ -157,7 +157,10 @@ public class DashboardTest extends TestCase {
     var line = new JobItemEntity();
     line.setId(12L);
     line.setServiceId(8L);
-    line.setServiceCategory("SERVICING");
+    var catalogService = new GarageServiceEntity();
+    catalogService.setName("Full Service");
+    catalogService.setCategory(ServiceCategory.SERVICING);
+    line.capture(catalogService);
     line.setQuoteItemId(50L);
     line.setDescription("Rear tyre");
     line.setQuantityHundredths(200);
@@ -368,7 +371,10 @@ public class DashboardTest extends TestCase {
     line.setUnitPriceCents(12300L);
     line.setVatRateBp(2300);
     line.setServiceId(8L);
-    line.setServiceCategory("SERVICING");
+    var catalogService = new GarageServiceEntity();
+    catalogService.setName("Full Service");
+    catalogService.setCategory(ServiceCategory.SERVICING);
+    line.capture(catalogService);
     lines.add(line);
     try {
       move(JobStage.COLLECTED);

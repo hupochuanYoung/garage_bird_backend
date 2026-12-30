@@ -1,6 +1,7 @@
 package com.tothemoon.dto.quote;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
+import com.tothemoon.dto.service.ServiceDTO.ServiceSnapshot;
 import com.tothemoon.dto.common.*;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import com.tothemoon.enums.*;
@@ -55,10 +56,7 @@ public record QuoteDTO(
     @NotNull ItemUnit unit,
     @JsonProperty(access = JsonProperty.Access.READ_ONLY) Boolean deleted,
     @JsonProperty(access = JsonProperty.Access.READ_ONLY) java.time.Instant deletedAt,
-    @JsonProperty(access = JsonProperty.Access.READ_ONLY) String serviceName,
-    @JsonProperty(access = JsonProperty.Access.READ_ONLY) ServiceCategory serviceCategory,
-    @JsonProperty(access = JsonProperty.Access.READ_ONLY) PricingType pricingType,
-    @JsonProperty(access = JsonProperty.Access.READ_ONLY) Integer estimatedMinutes
+    @JsonProperty(access = JsonProperty.Access.READ_ONLY) ServiceSnapshot serviceSnapshot
   ) {
   }
 

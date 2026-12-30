@@ -87,9 +87,9 @@ public class IntakeRulesTest extends TestCase {
     service.setCategory(ServiceCategory.OTHER);
     line.setDeletedAt(Instant.EPOCH);
     assertEquals(JobItemStatus.PENDING, line.getStatus());
-    assertEquals("Full Service", line.getServiceName());
-    assertEquals("SERVICING", line.getServiceCategory());
-    assertEquals(Integer.valueOf(90), line.getEstimatedMinutes());
+    assertEquals("Full Service", line.getServiceSnapshot().get("name"));
+    assertEquals("SERVICING", line.getServiceSnapshot().get("category"));
+    assertEquals(Integer.valueOf(90), line.getServiceSnapshot().get("estimated_minutes"));
     line.setDeletedAt(null);
     line.setStatus(JobItemStatus.CANCELLED);
     assertNull(line.getDeletedAt());
