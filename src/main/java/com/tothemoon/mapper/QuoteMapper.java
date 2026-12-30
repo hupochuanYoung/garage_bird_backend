@@ -47,9 +47,9 @@ public class QuoteMapper {
       q.getCurrency(), q.getCustomerNote(), q.getDecisionActor(), pricing == null ? null : q.getDecisionNote(),
       q.getCancellationReason(), shareUrl, q.effectiveStatus(), lines, q.getValidUntil(), q.getCreatedAt(),
       q.getPublishedAt(), q.getFirstPublishedAt(), q.getAcceptedAt(), q.getDeclinedAt(), q.getDecisionChannel(), q.getDeletedAt() != null, q.getDeletedAt(),
-      q.getRevision(), pricing == null ? null : garage(q.getGarageSnapshotJson()),
-      pricing == null ? null : snapshots.toCustomerDto(q.getCustomerSnapshotJson()),
-      pricing == null ? null : snapshots.toVehicleDto(q.getVehicleSnapshotJson()));
+      q.getRevision(), pricing == null ? null : garage(q.getGarageSnapshot()),
+      pricing == null ? null : snapshots.toCustomerDto(q.getCustomerSnapshot()),
+      pricing == null ? null : snapshots.toVehicleDto(q.getVehicleSnapshot()));
   }
 
   // Private storage format. HTTP read-only fields must also be readable from trusted JSONB.

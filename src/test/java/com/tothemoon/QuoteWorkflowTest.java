@@ -76,9 +76,9 @@ public class QuoteWorkflowTest extends TestCase {
         case "findByGarageIdAndQuoteIdOrderBySortOrderAscIdAsc" -> lines.stream().filter(line -> line.getDeletedAt() == null).toList();
         case "saveAndFlush" -> {
           if (args[0] instanceof QuoteEntity saved) {
-            assertNotNull(saved.getGarageSnapshotJson());
-            assertNotNull(saved.getCustomerSnapshotJson());
-            assertNotNull(saved.getVehicleSnapshotJson());
+            assertNotNull(saved.getGarageSnapshot());
+            assertNotNull(saved.getCustomerSnapshot());
+            assertNotNull(saved.getVehicleSnapshot());
             saved.setId(3L);
             created = saved;
           } else {
@@ -97,11 +97,11 @@ public class QuoteWorkflowTest extends TestCase {
     garage.setActive(true);
     garage.setCurrency("EUR");
     garage.setAddressLine1("Original");
-    request.setCustomerSnapshotJson(new HashMap<>(Map.of("name", "Customer")));
-    request.setVehicleSnapshotJson(new HashMap<>(Map.of("make", "Car")));
-    quote.setGarageSnapshotJson(Map.of("address_line1", "Original"));
-    quote.setCustomerSnapshotJson(Map.of("name", "Customer"));
-    quote.setVehicleSnapshotJson(Map.of("make", "Car"));
+    request.setCustomerSnapshot(new HashMap<>(Map.of("name", "Customer")));
+    request.setVehicleSnapshot(new HashMap<>(Map.of("make", "Car")));
+    quote.setGarageSnapshot(Map.of("address_line1", "Original"));
+    quote.setCustomerSnapshot(Map.of("name", "Customer"));
+    quote.setVehicleSnapshot(Map.of("make", "Car"));
     quote.setCurrency("EUR");
     request.setId(2L);
     request.setStatus(RequestStatus.AWAITING_CUSTOMER);
@@ -132,13 +132,13 @@ public class QuoteWorkflowTest extends TestCase {
     creating = true;
     lines.clear();
     var draft = service.createQuote(1, 2, edit, false);
-    request.getCustomerSnapshotJson().put("name", "Changed");
-    request.getVehicleSnapshotJson().put("make", "Changed");
+    request.getCustomerSnapshot().put("name", "Changed");
+    request.getVehicleSnapshot().put("make", "Changed");
     garage.setAddressLine1("Changed");
     assertEquals(Integer.valueOf(0), draft.revision());
-    assertEquals("Original", created.getGarageSnapshotJson().get("address_line1"));
-    assertEquals("Customer", created.getCustomerSnapshotJson().get("name"));
-    assertEquals("Car", created.getVehicleSnapshotJson().get("make"));
+    assertEquals("Original", created.getGarageSnapshot().get("address_line1"));
+    assertEquals("Customer", created.getCustomerSnapshot().get("name"));
+    assertEquals("Car", created.getVehicleSnapshot().get("make"));
     assertTrue(versions.isEmpty());
     var published = service.action(1, 3, new QuoteActionDTO(QuoteAction.PUBLISH, null, null, null), "staff");
     assertEquals(draft.garage(), published.garage());
@@ -355,7 +355,7 @@ public class QuoteWorkflowTest extends TestCase {
     assertEquals("Q-3", result.quoteNumber());
     assertNotNull(lines.get(0).getDeletedAt());
     assertNotNull(result.firstPublishedAt());
-    assertNotNull(quote.getGarageSnapshotJson());
+    assertNotNull(quote.getGarageSnapshot());
     assertEquals(1, result.items().size());
     assertEquals(12300L, result.pricing().totalCents().longValue());
     assertEquals(2300L, result.pricing().vatTotalCents().longValue());

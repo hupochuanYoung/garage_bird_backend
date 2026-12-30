@@ -192,7 +192,7 @@ public class JobService {
     jobStatusChange.setChangedBy(actor);
     jobStatusChange.setActorType("USER");
     jobStatusChange.setUserId(actor);
-    jobStatusChange.setUserSnapshotJson(com.tothemoon.access.AuditContext.snapshot(actor));
+    jobStatusChange.setUserSnapshot(com.tothemoon.access.AuditContext.snapshot(actor));
     jobStatusChange.setNote(note);
     jobStatusChange.setChangedAt(Instant.now());
     changes.saveAndFlush(jobStatusChange);
@@ -316,15 +316,15 @@ public class JobService {
     VehicleEntity vehicle = in.vehicleId() != null ? vehicles.getOrThrow(g, in.vehicleId()) : profiles.createVehicle(g, in.newVehicle());
     profiles.linkForIntake(g, customer.getId(), vehicle.getId(), in.linkVehicle(), in.relationship());
     JobEntity job = new JobEntity();
-    job.setGarageSnapshotJson(Snapshots.garage(garage, Instant.now()));
+    job.setGarageSnapshot(Snapshots.garage(garage, Instant.now()));
     job.setGarageId(g);
     job.setCustomerId(customer.getId());
     job.setVehicleId(vehicle.getId());
     job.setRequestId(requestEntity == null ? null : requestEntity.getId());
     job.setQuoteId(acceptedQuote == null ? null : acceptedQuote.getId());
     job.setQuotedRevision(acceptedQuote == null ? null : acceptedQuote.getRevision());
-    job.setCustomerSnapshotJson(cm.toSnapshotJson(customer, Instant.now()));
-    job.setVehicleSnapshotJson(vm.toSnapshotJson(vehicle, Instant.now()));
+    job.setCustomerSnapshot(cm.toSnapshot(customer, Instant.now()));
+    job.setVehicleSnapshot(vm.toSnapshot(vehicle, Instant.now()));
     job.setJobNumber(String.format(Locale.ROOT, "J-%04d", garage.getLastJobSequence() + 1));
     garage.setLastJobSequence(garage.getLastJobSequence() + 1);
     job.setSource(requestEntity != null ? requestEntity.getSource() : booking ? RequestSource.PHONE : RequestSource.WALK_IN);

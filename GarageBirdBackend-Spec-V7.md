@@ -105,7 +105,7 @@ V7 接口与 DTO 按下文的目标接口清单和字段字典统计，枚举按
 | 员工端请求（省略车行前缀） | 数据来源及含义 |
 |---|---|
 | `GET /quotes/101` | 读取当前 quote 和有效 quote_item，可包含正在编辑的草稿。revision 表示最近正式发布的版本号，0 表示从未发布。 |
-| `GET /quotes/101?revision=1` | 读取本车行该报价的第 1 版 snapshot_json。即使版本号等于当前 revision，也始终读取正式发布快照。 |
+| `GET /quotes/101?revision=1` | 读取本车行该报价的第 1 版 quote_snapshot。即使版本号等于当前 revision，也始终读取正式发布快照。 |
 
 - 两种查询均校验员工权限、车行归属、请求和报价可见性。无权限返回 403，跨车行、不可见单据或版本不存在返回 404。版本号为 0、负数或非整数返回 400。
 - 历史响应保留报价 ID、请求 ID、创建时间及首次发布时间。status 为发布时的 PUBLISHED，publishedAt 为该版发布时间。金额、币种、有效期、客户备注、车行、客户、车辆及有序明细来自该版快照。后续决定、取消原因、操作链接及内部信息不返回。
@@ -407,11 +407,11 @@ flowchart LR
 - PUT 仅限开放且未建单的请求。提交完整 items，服务端重算含税金额和税额。保存会撤销旧链接并清空旧决定，重新发布后客户需重新确认。已接受报价直接修改返回 409，须先取消。
 | 对象 | 写入来源 | 更新规则 |
 |---|---|---|
-| `quote.customer_snapshot_json` | 复制同车行 Request 的 `customer_snapshot_json` | 客户未建档也可创建。原请求和客户档案后续变动不回写报价。 |
-| `quote.vehicle_snapshot_json` | 复制同车行 Request 的 `vehicle_snapshot_json` | 不依赖车辆 ID，不从当前车辆档案补值。 |
-| `quote.garage_snapshot_json` 及币种 | 创建时锁定的 Garage | 固定当时的地址、联系方式和币种。公开端仅投影 GarageSnapshot 允许的字段。 |
+| `quote.customer_snapshot` | 复制同车行 Request 的 `customer_snapshot` | 客户未建档也可创建。原请求和客户档案后续变动不回写报价。 |
+| `quote.vehicle_snapshot` | 复制同车行 Request 的 `vehicle_snapshot` | 不依赖车辆 ID，不从当前车辆档案补值。 |
+| `quote.garage_snapshot` 及币种 | 创建时锁定的 Garage | 固定当时的地址、联系方式和币种。公开端仅投影 GarageSnapshot 允许的字段。 |
 | `quote_item.service_snapshot` | 新行有 `serviceId` 时读取本车行未删除目录，保存名称、分类、计价方式、预计分钟数。手工行无目录属性。 | 不按服务 ID 猜测关联哪条 request_item。交易描述、单位、数量、单价和税率来自报价输入。保留行 ID 时不刷新目录，换服务或单位须另建行。 |
-| `quote_revision.snapshot_json` | 发布时将当前报价、有效行及服务端计价结果按展示顺序一次性保存 | 数组下标表达行顺序。每次正式发布只追加一版，公开读取当前版本，历史查询按指定版本读取。 |
+| `quote_revision.quote_snapshot` | 发布时将当前报价、有效行及服务端计价结果按展示顺序一次性保存 | 数组下标表达行顺序。每次正式发布只追加一版，公开读取当前版本，历史查询按指定版本读取。 |
 
 首次 INSERT 前一次性写入三份主表快照，`snapshot_at` 记录报价创建时刻，Request 保留自己的提交时间。编辑、发布、重发和客户决定均不刷新三份主表快照。MVP 不提供手动修正这些快照的 API。所有快照字段只读，客户端传入的同名内容不生效。
 
@@ -545,7 +545,7 @@ GarageSettingsDTO.labourRateCents 为车行当前币种每小时含税人工费�
 
 ## 8. 快照与数据库
 
-请求保存提交时的联系方式和车辆描述。工单保存建单时的联系人和车辆快照。JSONB 使用 snake_case，含 schema_version 与 snapshot_at。历史不随档案修改，API 映射为限定字段的 DTO。
+请求保存提交时的联系方式和车辆描述。工单保存建单时的联系人和车辆快照。数据库快照列统一以 `_snapshot` 结尾，包括 `customer_snapshot`、`vehicle_snapshot`、`garage_snapshot`、`service_snapshot`、`user_snapshot` 及 `quote_revision.quote_snapshot`。JSONB 使用 snake_case，含 schema_version 与 snapshot_at。历史不随档案修改，API 映射为限定字段的 DTO。
 
 - Request 的客户和车辆外键可以为空。转单回填 ID，保留提交时的两份快照。Quote 通过必填的 `request_id` 获取原始资料。创建时独立复制请求客户和车辆快照，并保存当时的车行快照。三份均必填，编辑、发布和重发链接不得隐式刷新。客户或车辆尚未建档时按已确认的提交资料生成快照。公开展示只映射允许公开的字段。
 - Job 在应用本次档案修改后独立生成车行、客户、车辆三份快照。历史展示取当时的快照，跨工单检索使用稳定的档案 ID。删除、恢复、过户及解除关联都不重写快照。
@@ -581,7 +581,7 @@ GarageSettingsDTO.labourRateCents 为车行当前币种每小时含税人工费�
 - 业务写入与审计记录共用事务。按车行校验实体归属，以 `entity_type` 和 `entity_id` 标识对象。日志只追加，业务实体删除后仍保留审计记录，不建立多态外键。
 - 阶段变更同时写入阶段日志，保留必填的 `changed_by`。两类日志统一使用 `actor_type`。USER 从已验证的 Token 读取 `sub` 写入 `user_id`，并按可用声明保存姓名、角色及快照元数据。SYSTEM、无账号的 CUSTOMER 可不填用户 ID 和快照。不引入用户表，不接受客户端指定操作人。
 - 正式版本是报价历史的唯一数据源。通用 audit_log 保存操作人、动作、版本号和必要变更，不再通过 REVISE 复制整单。版本无普通更新、删除或恢复接口。应用运行角色对版本表只授予 SELECT、INSERT 及必要的序列权限。
-- `snapshot_json` 使用 snake_case，保存 schema_version、snapshot_at、quote_number、revision、garage、customer、vehicle、customer_note、valid_until、currency、pricing 和有序 items。每行含原行 ID、服务 ID 和目录快照、描述、数量、单位、单价、税率、逐行税额、含税金额和顺序。pricing 含总额及 VAT 分组，与版本表金额列来自同一份计算结果。禁止保存内部备注及链接凭证。发布人身份独立保存，来自 CurrentUser 经 AuditContext 绑定的事务身份。当前开发环境仍使用 test 员工，接入令牌后由身份层提供真实员工标识。
+- `quote_snapshot` 使用 snake_case，保存 schema_version、snapshot_at、quote_number、revision、garage、customer、vehicle、customer_note、valid_until、currency、pricing 和有序 items。每行含原行 ID、服务 ID 和目录快照、描述、数量、单位、单价、税率、逐行税额、含税金额和顺序。pricing 含总额及 VAT 分组，与版本表金额列来自同一份计算结果。禁止保存内部备注及链接凭证。发布人身份独立保存，来自 CurrentUser 经 AuditContext 绑定的事务身份。当前开发环境仍使用 test 员工，接入令牌后由身份层提供真实员工标识。
 
 ### 8.3 目标数据库结构
 
@@ -776,8 +776,8 @@ CREATE TABLE request (
   type varchar(40) NOT NULL,
   source varchar(40) NOT NULL,
   status varchar(40) NOT NULL DEFAULT 'PENDING',
-  customer_snapshot_json jsonb NOT NULL,
-  vehicle_snapshot_json jsonb NOT NULL,
+  customer_snapshot jsonb NOT NULL,
+  vehicle_snapshot jsonb NOT NULL,
   contact_channel varchar(40),
   preferred_date date,
   preferred_bucket varchar(40),
@@ -796,8 +796,8 @@ CREATE TABLE request (
   CONSTRAINT fk_request_garage FOREIGN KEY (garage_id) REFERENCES garage (id),
   CONSTRAINT fk_request_customer FOREIGN KEY (garage_id, customer_id) REFERENCES customer (garage_id, id),
   CONSTRAINT fk_request_vehicle FOREIGN KEY (garage_id, vehicle_id) REFERENCES vehicle (garage_id, id),
-  CONSTRAINT ck_request_customer_snapshot_json_object CHECK (jsonb_typeof(customer_snapshot_json) = 'object'),
-  CONSTRAINT ck_request_vehicle_snapshot_json_object CHECK (jsonb_typeof(vehicle_snapshot_json) = 'object')
+  CONSTRAINT ck_request_customer_snapshot_object CHECK (jsonb_typeof(customer_snapshot) = 'object'),
+  CONSTRAINT ck_request_vehicle_snapshot_object CHECK (jsonb_typeof(vehicle_snapshot) = 'object')
 );
 
 ALTER TABLE request ADD CONSTRAINT uq_request_number UNIQUE (garage_id, request_number);
@@ -835,9 +835,9 @@ CREATE TABLE quote (
   quote_number varchar(48) NOT NULL,
   revision integer NOT NULL DEFAULT 0 CHECK (revision >= 0),
   status varchar(40) NOT NULL DEFAULT 'DRAFT',
-  garage_snapshot_json jsonb NOT NULL,
-  customer_snapshot_json jsonb NOT NULL,
-  vehicle_snapshot_json jsonb NOT NULL,
+  garage_snapshot jsonb NOT NULL,
+  customer_snapshot jsonb NOT NULL,
+  vehicle_snapshot jsonb NOT NULL,
   currency varchar(3) NOT NULL,
   subtotal_cents bigint NOT NULL DEFAULT 0,
   vat_total_cents bigint NOT NULL DEFAULT 0,
@@ -859,9 +859,9 @@ CREATE TABLE quote (
   CONSTRAINT uq_quote_tenant_id UNIQUE (garage_id, id),
   CONSTRAINT ck_quote_first_revision CHECK ((revision = 0) = (first_published_at IS NULL)),
   CONSTRAINT ck_quote_snapshot_objects CHECK (
-    jsonb_typeof(garage_snapshot_json) = 'object'
-    AND jsonb_typeof(customer_snapshot_json) = 'object'
-    AND jsonb_typeof(vehicle_snapshot_json) = 'object'),
+    jsonb_typeof(garage_snapshot) = 'object'
+    AND jsonb_typeof(customer_snapshot) = 'object'
+    AND jsonb_typeof(vehicle_snapshot) = 'object'),
   CONSTRAINT fk_quote_garage FOREIGN KEY (garage_id) REFERENCES garage (id),
   CONSTRAINT fk_quote_request FOREIGN KEY (garage_id, request_id) REFERENCES request (garage_id, id),
   CONSTRAINT ck_quote_subtotal_cents_nonneg CHECK (subtotal_cents >= 0),
@@ -909,24 +909,24 @@ CREATE TABLE quote_revision (
   subtotal_cents bigint NOT NULL CHECK (subtotal_cents >= 0),
   vat_total_cents bigint NOT NULL CHECK (vat_total_cents >= 0),
   total_cents bigint NOT NULL CHECK (total_cents >= 0),
-  snapshot_json jsonb NOT NULL,
+  quote_snapshot jsonb NOT NULL,
   user_id varchar(255) NOT NULL,
-  user_snapshot_json jsonb NOT NULL,
+  user_snapshot jsonb NOT NULL,
   published_at timestamptz NOT NULL,
   CONSTRAINT uq_quote_revision UNIQUE (garage_id, quote_id, revision),
   CONSTRAINT fk_revision_quote FOREIGN KEY (garage_id, quote_id) REFERENCES quote (garage_id, id),
   CONSTRAINT ck_revision_amounts CHECK (subtotal_cents + vat_total_cents = total_cents),
   CONSTRAINT ck_revision_payload CHECK (
-    jsonb_typeof(user_snapshot_json) = 'object'
-    AND jsonb_typeof(snapshot_json) = 'object'
-    AND snapshot_json ?& ARRAY['schema_version','snapshot_at','quote_number','revision','garage',
+    jsonb_typeof(user_snapshot) = 'object'
+    AND jsonb_typeof(quote_snapshot) = 'object'
+    AND quote_snapshot ?& ARRAY['schema_version','snapshot_at','quote_number','revision','garage',
                                'customer','vehicle','currency','pricing','items','valid_until']
-    AND snapshot_json->'revision' = to_jsonb(revision)
-    AND snapshot_json->>'currency' = currency
-    AND (snapshot_json->'pricing') @> jsonb_build_object('subtotal_cents',subtotal_cents,
+    AND quote_snapshot->'revision' = to_jsonb(revision)
+    AND quote_snapshot->>'currency' = currency
+    AND (quote_snapshot->'pricing') @> jsonb_build_object('subtotal_cents',subtotal_cents,
       'vat_total_cents',vat_total_cents,'total_cents',total_cents)
-    AND jsonb_typeof(snapshot_json->'items') = 'array'
-    AND jsonb_array_length(snapshot_json->'items') > 0)
+    AND jsonb_typeof(quote_snapshot->'items') = 'array'
+    AND jsonb_array_length(quote_snapshot->'items') > 0)
 );
 
 COMMENT ON TABLE quote_revision IS '正式发布的不可变报价版本，按报价与发布序号唯一';
@@ -938,9 +938,9 @@ COMMENT ON COLUMN quote_revision.currency IS '本版币种';
 COMMENT ON COLUMN quote_revision.subtotal_cents IS '本版未税总额，分';
 COMMENT ON COLUMN quote_revision.vat_total_cents IS '本版增值税总额，分';
 COMMENT ON COLUMN quote_revision.total_cents IS '本版含税总额，分';
-COMMENT ON COLUMN quote_revision.snapshot_json IS '完整对客报价、定价结果及有序明细快照';
+COMMENT ON COLUMN quote_revision.quote_snapshot IS '完整对客报价、定价结果及有序明细快照';
 COMMENT ON COLUMN quote_revision.user_id IS '发布人身份标识，无本地用户外键';
-COMMENT ON COLUMN quote_revision.user_snapshot_json IS '发布时的操作人快照';
+COMMENT ON COLUMN quote_revision.user_snapshot IS '发布时的操作人快照';
 COMMENT ON COLUMN quote_revision.published_at IS '本版正式发布时间';
 
 CREATE FUNCTION prevent_quote_revision_change() RETURNS trigger LANGUAGE plpgsql AS $
@@ -960,9 +960,9 @@ CREATE TABLE job (
   request_id bigint,
   quote_id bigint,
   quoted_revision integer,
-  garage_snapshot_json jsonb NOT NULL,
-  customer_snapshot_json jsonb NOT NULL,
-  vehicle_snapshot_json jsonb NOT NULL,
+  garage_snapshot jsonb NOT NULL,
+  customer_snapshot jsonb NOT NULL,
+  vehicle_snapshot jsonb NOT NULL,
   job_number varchar(48) NOT NULL,
   idempotency_key varchar(128),
   creation_fingerprint varchar(64),
@@ -992,8 +992,8 @@ CREATE TABLE job (
   CONSTRAINT ck_job_quote_version CHECK ((quote_id IS NULL) = (quoted_revision IS NULL)),
   CONSTRAINT fk_job_quote_revision FOREIGN KEY (garage_id, quote_id, quoted_revision)
     REFERENCES quote_revision (garage_id, quote_id, revision),
-  CONSTRAINT ck_job_customer_snapshot_json_object CHECK (jsonb_typeof(customer_snapshot_json) = 'object'),
-  CONSTRAINT ck_job_vehicle_snapshot_json_object CHECK (jsonb_typeof(vehicle_snapshot_json) = 'object'),
+  CONSTRAINT ck_job_customer_snapshot_object CHECK (jsonb_typeof(customer_snapshot) = 'object'),
+  CONSTRAINT ck_job_vehicle_snapshot_object CHECK (jsonb_typeof(vehicle_snapshot) = 'object'),
   CONSTRAINT ck_job_estimated_minutes_nonneg CHECK (estimated_minutes >= 0),
   CONSTRAINT ck_job_odometer_value_nonneg CHECK (odometer_value >= 0),
   CONSTRAINT ck_job_final_price_cents_nonneg CHECK (final_price_cents >= 0)
@@ -1090,7 +1090,7 @@ CREATE TABLE job_status_change (
   changed_by varchar(128) NOT NULL,
   actor_type varchar(16) NOT NULL CHECK (actor_type IN ('USER','SYSTEM','CUSTOMER')),
   user_id varchar(255),
-  user_snapshot_json jsonb,
+  user_snapshot jsonb,
   note text,
   changed_at timestamptz NOT NULL,
   CONSTRAINT uq_job_status_change_tenant_id UNIQUE (garage_id, id),
@@ -1119,7 +1119,7 @@ CREATE TABLE audit_log (
   action varchar(64) NOT NULL,
   actor_type varchar(16) NOT NULL CHECK (actor_type IN ('USER','SYSTEM','CUSTOMER')),
   user_id varchar(255),
-  user_snapshot_json jsonb,
+  user_snapshot jsonb,
   changes_json jsonb,
   created_at timestamptz NOT NULL
 );
@@ -1348,8 +1348,8 @@ erDiagram
         varchar type
         varchar source
         varchar status
-        jsonb customer_snapshot_json
-        jsonb vehicle_snapshot_json
+        jsonb customer_snapshot
+        jsonb vehicle_snapshot
         varchar contact_channel
         date preferred_date
         varchar preferred_bucket
@@ -1383,9 +1383,9 @@ erDiagram
         varchar quote_number
         integer revision "新增：最近正式发布版本号，未发布为 0"
         varchar status
-        jsonb garage_snapshot_json "新增：车行信息快照"
-        jsonb customer_snapshot_json "新增：客户信息快照"
-        jsonb vehicle_snapshot_json "新增：车辆信息快照"
+        jsonb garage_snapshot "新增：车行信息快照"
+        jsonb customer_snapshot "新增：客户信息快照"
+        jsonb vehicle_snapshot "新增：车辆信息快照"
         varchar currency
         bigint subtotal_cents
         bigint vat_total_cents
@@ -1415,9 +1415,9 @@ erDiagram
         bigint subtotal_cents "新增：本版未税总额，分"
         bigint vat_total_cents "新增：本版增值税总额，分"
         bigint total_cents "新增：本版含税总额，分"
-        jsonb snapshot_json "新增：完整对客报价、定价结果及有序明细快照"
+        jsonb quote_snapshot "新增：完整对客报价、定价结果及有序明细快照"
         varchar user_id "新增：发布人身份标识，无本地用户外键"
-        jsonb user_snapshot_json "新增：发布时的操作人快照"
+        jsonb user_snapshot "新增：发布时的操作人快照"
         timestamptz published_at "新增：本版正式发布时间"
     }
 
@@ -1446,9 +1446,9 @@ erDiagram
         bigint request_id FK
         bigint quote_id FK
         integer quoted_revision FK "新增：客户接受的报价版本号，无报价为空"
-        jsonb garage_snapshot_json "新增：车行信息快照"
-        jsonb customer_snapshot_json
-        jsonb vehicle_snapshot_json
+        jsonb garage_snapshot "新增：车行信息快照"
+        jsonb customer_snapshot
+        jsonb vehicle_snapshot
         varchar job_number
         varchar idempotency_key
         varchar creation_fingerprint
@@ -1501,7 +1501,7 @@ erDiagram
         varchar changed_by
         varchar actor_type "新增：操作来源，USER、SYSTEM、CUSTOMER"
         varchar user_id "新增：已验证令牌中的用户标识，无外键，可空"
-        jsonb user_snapshot_json "新增：操作时的用户信息快照，可空"
+        jsonb user_snapshot "新增：操作时的用户信息快照，可空"
         text note
         timestamptz changed_at
     }
@@ -1514,7 +1514,7 @@ erDiagram
         varchar action "新增：操作类型"
         varchar actor_type "新增：操作来源，USER、SYSTEM、CUSTOMER"
         varchar user_id "新增：已验证令牌中的用户标识，无外键，可空"
-        jsonb user_snapshot_json "新增：操作时的用户信息快照，可空"
+        jsonb user_snapshot "新增：操作时的用户信息快照，可空"
         jsonb changes_json "新增：业务变更及相关版本号，可空"
         timestamptz created_at "新增：操作发生时间"
     }

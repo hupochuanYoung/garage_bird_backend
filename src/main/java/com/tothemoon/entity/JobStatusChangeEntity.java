@@ -20,8 +20,8 @@ public class JobStatusChangeEntity {
   private String actorType;
   private String userId;
   @org.hibernate.annotations.JdbcTypeCode(org.hibernate.type.SqlTypes.JSON)
-  @jakarta.persistence.Column(name = "user_snapshot_json", columnDefinition = "jsonb")
-  private java.util.Map<String, Object> userSnapshotJson;
+  @jakarta.persistence.Column(name = "user_snapshot", columnDefinition = "jsonb")
+  private java.util.Map<String, Object> userSnapshot;
 
 
   @Id

@@ -18,7 +18,7 @@ public class JobIntakeTest extends TestCase {
     customer.setPhone("+353871234567");
     customer.setPreferredContact(ContactChannel.PHONE);
     customer.setInternalNote("Private");
-    var previous = mapper.toSnapshotJson(customer, Instant.EPOCH);
+    var previous = mapper.toSnapshot(customer, Instant.EPOCH);
     mapper.applyContactChanges(customer, new ContactDTO(" Alex ", null, ""));
     assertEquals("Alex", customer.getName());
     assertNull(customer.getEmail());

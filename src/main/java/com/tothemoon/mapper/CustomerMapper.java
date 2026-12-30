@@ -44,7 +44,7 @@ public class CustomerMapper {
   /**
    * Job-time contact snapshot (spec section 8). Excludes internal notes.
    */
-  public Map<String, Object> toSnapshotJson(CustomerEntity customer, Instant snapshotAt) {
+  public Map<String, Object> toSnapshot(CustomerEntity customer, Instant snapshotAt) {
     Map<String, Object> snapshot = new LinkedHashMap<>();
     snapshot.put("schema_version", 1);
     snapshot.put("snapshot_at", snapshotAt.toString());

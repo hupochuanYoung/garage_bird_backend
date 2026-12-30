@@ -24,14 +24,14 @@ public class QuoteEntity {
   @jakarta.persistence.Column(name = "deleted_at")
   private java.time.Instant deletedAt;
   @org.hibernate.annotations.JdbcTypeCode(org.hibernate.type.SqlTypes.JSON)
-  @jakarta.persistence.Column(name = "garage_snapshot_json", columnDefinition = "jsonb", nullable = false, updatable = false)
-  private java.util.Map<String, Object> garageSnapshotJson;
+  @jakarta.persistence.Column(name = "garage_snapshot", columnDefinition = "jsonb", nullable = false, updatable = false)
+  private java.util.Map<String, Object> garageSnapshot;
   @org.hibernate.annotations.JdbcTypeCode(org.hibernate.type.SqlTypes.JSON)
-  @jakarta.persistence.Column(name = "customer_snapshot_json", columnDefinition = "jsonb", nullable = false, updatable = false)
-  private java.util.Map<String, Object> customerSnapshotJson;
+  @jakarta.persistence.Column(name = "customer_snapshot", columnDefinition = "jsonb", nullable = false, updatable = false)
+  private java.util.Map<String, Object> customerSnapshot;
   @org.hibernate.annotations.JdbcTypeCode(org.hibernate.type.SqlTypes.JSON)
-  @jakarta.persistence.Column(name = "vehicle_snapshot_json", columnDefinition = "jsonb", nullable = false, updatable = false)
-  private java.util.Map<String, Object> vehicleSnapshotJson;
+  @jakarta.persistence.Column(name = "vehicle_snapshot", columnDefinition = "jsonb", nullable = false, updatable = false)
+  private java.util.Map<String, Object> vehicleSnapshot;
   private java.time.Instant firstPublishedAt;
   private int revision = 0;
 

@@ -27,8 +27,8 @@ public class JobEntity {
   @jakarta.persistence.Column(name = "deleted_at")
   private java.time.Instant deletedAt;
   @org.hibernate.annotations.JdbcTypeCode(org.hibernate.type.SqlTypes.JSON)
-  @jakarta.persistence.Column(name = "garage_snapshot_json", columnDefinition = "jsonb")
-  private java.util.Map<String, Object> garageSnapshotJson;
+  @jakarta.persistence.Column(name = "garage_snapshot", columnDefinition = "jsonb")
+  private java.util.Map<String, Object> garageSnapshot;
   private Long subtotalCents;
   private Long vatTotalCents;
 
@@ -55,12 +55,12 @@ public class JobEntity {
   private Integer quotedRevision;
 
   @JdbcTypeCode(SqlTypes.JSON)
-  @Column(name = "customer_snapshot_json", nullable = false, columnDefinition = "jsonb")
-  private Map<String, Object> customerSnapshotJson;
+  @Column(name = "customer_snapshot", nullable = false, columnDefinition = "jsonb")
+  private Map<String, Object> customerSnapshot;
 
   @JdbcTypeCode(SqlTypes.JSON)
-  @Column(name = "vehicle_snapshot_json", nullable = false, columnDefinition = "jsonb")
-  private Map<String, Object> vehicleSnapshotJson;
+  @Column(name = "vehicle_snapshot", nullable = false, columnDefinition = "jsonb")
+  private Map<String, Object> vehicleSnapshot;
 
   @Column(name = "job_number", nullable = false, length = 48)
   private String jobNumber;

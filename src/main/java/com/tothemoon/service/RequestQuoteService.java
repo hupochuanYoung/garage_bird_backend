@@ -164,8 +164,8 @@ public class RequestQuoteService {
     request.setType(in.type());
     request.setSource(publicView ? RequestSource.WEBSITE : source);
     request.setStatus(RequestStatus.PENDING);
-    request.setCustomerSnapshotJson(snapshot(in.customer()));
-    request.setVehicleSnapshotJson(snapshot(in.vehicle()));
+    request.setCustomerSnapshot(snapshot(in.customer()));
+    request.setVehicleSnapshot(snapshot(in.vehicle()));
     request.setContactChannel(in.contactChannel());
     request.setPreferredDate(in.preferredDate());
     request.setPreferredBucket(in.preferredBucket());
@@ -281,9 +281,9 @@ public class RequestQuoteService {
     require(in.items() != null && in.items().stream().allMatch(item -> item.id() == null),
         "New quote items cannot carry ids");
     Instant created = Instant.now();
-    quote.setGarageSnapshotJson(Snapshots.garage(garage, created));
-    quote.setCustomerSnapshotJson(Snapshots.at(r.getCustomerSnapshotJson(), created));
-    quote.setVehicleSnapshotJson(Snapshots.at(r.getVehicleSnapshotJson(), created));
+    quote.setGarageSnapshot(Snapshots.garage(garage, created));
+    quote.setCustomerSnapshot(Snapshots.at(r.getCustomerSnapshot(), created));
+    quote.setVehicleSnapshot(Snapshots.at(r.getVehicleSnapshot(), created));
     qr.saveAndFlush(quote);
     return saveQuote(r, quote, in, publish);
   }
@@ -315,8 +315,8 @@ public class RequestQuoteService {
   private String publishQuote(RequestEntity request, QuoteEntity quote, List<QuoteItemEntity> items,
                               PricingCalculator.Summary pricing) {
     conflict(request.isOpen() && quote.getStatus() == QuoteStatus.DRAFT, "Only an open request's draft can be published");
-    conflict(quote.getGarageSnapshotJson() != null && quote.getCustomerSnapshotJson() != null
-        && quote.getVehicleSnapshotJson() != null, "Incomplete quote snapshots");
+    conflict(quote.getGarageSnapshot() != null && quote.getCustomerSnapshot() != null
+        && quote.getVehicleSnapshot() != null, "Incomplete quote snapshots");
     Instant publishedAt = Instant.now();
     require(quote.getValidUntil() != null && quote.getValidUntil().isAfter(publishedAt)
         && !items.isEmpty() && !pricing.priceIncomplete(), "Valid expiry and priced items required");

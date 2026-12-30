@@ -43,11 +43,11 @@
 
 | 对象 | 写入来源 | 更新规则 |
 |---|---|---|
-| `quote.customer_snapshot_json` | 复制同车行 Request 的 `customer_snapshot_json` | 客户未建档也可创建。原请求和客户档案后续变动不回写报价。 |
-| `quote.vehicle_snapshot_json` | 复制同车行 Request 的 `vehicle_snapshot_json` | 不依赖车辆 ID，不从当前车辆档案补值。 |
-| `quote.garage_snapshot_json` 及币种 | 创建时锁定的 Garage | 固定当时的地址、联系方式和币种。公开端仅投影 GarageSnapshot 允许的字段。 |
+| `quote.customer_snapshot` | 复制同车行 Request 的 `customer_snapshot` | 客户未建档也可创建。原请求和客户档案后续变动不回写报价。 |
+| `quote.vehicle_snapshot` | 复制同车行 Request 的 `vehicle_snapshot` | 不依赖车辆 ID，不从当前车辆档案补值。 |
+| `quote.garage_snapshot` 及币种 | 创建时锁定的 Garage | 固定当时的地址、联系方式和币种。公开端仅投影 GarageSnapshot 允许的字段。 |
 | `quote_item.service_snapshot` | 新行有 `serviceId` 时读取本车行未删除目录，保存名称、分类、计价方式、预计分钟数。手工行无目录属性。 | 不按服务 ID 猜测关联哪条 request_item。交易描述、单位、数量、单价和税率来自报价输入。保留行 ID 时不刷新目录，换服务或单位须另建行。 |
-| `quote_revision.snapshot_json` | 发布时将当前报价、有效行及服务端计价结果按展示顺序一次性保存 | 数组下标表达行顺序。每次正式发布只追加一版，公开读取当前版本，历史查询按指定版本读取。 |
+| `quote_revision.quote_snapshot` | 发布时将当前报价、有效行及服务端计价结果按展示顺序一次性保存 | 数组下标表达行顺序。每次正式发布只追加一版，公开读取当前版本，历史查询按指定版本读取。 |
 
 首次 INSERT 前一次性写入三份主表快照，`snapshot_at` 记录报价创建时刻，Request 保留自己的提交时间。编辑、发布、重发和客户决定均不刷新三份主表快照。MVP 不提供手动修正这些快照的 API。所有快照字段只读，客户端传入的同名内容不生效。
 

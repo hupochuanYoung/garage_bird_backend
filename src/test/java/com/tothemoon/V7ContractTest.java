@@ -11,6 +11,21 @@ public class V7ContractTest extends TestCase {
   try (var migration = getClass().getResourceAsStream("/db/migration/V1__init_schema.sql")) {
    assertNotNull(migration);
    String schema = new String(migration.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8);
+   var snapshots = Map.of(
+       "request", List.of("customer_snapshot", "vehicle_snapshot"),
+       "quote", List.of("garage_snapshot", "customer_snapshot", "vehicle_snapshot"),
+       "job", List.of("garage_snapshot", "customer_snapshot", "vehicle_snapshot"),
+       "quote_revision", List.of("quote_snapshot", "user_snapshot"),
+       "job_status_change", List.of("user_snapshot"),
+       "audit_log", List.of("user_snapshot"));
+   snapshots.forEach((table, columns) -> {
+    int start = schema.indexOf("CREATE TABLE " + table + " (");
+    assertTrue(table, start >= 0);
+    String definition = schema.substring(start, schema.indexOf("\n);", start));
+    for (String column : columns) {
+     assertTrue(table + "." + column, definition.contains("\n  " + column + " jsonb"));
+    }
+   });
    for (String table : List.of("request_item", "quote_item", "job_item")) {
     int start = schema.indexOf("CREATE TABLE " + table + " (");
     String definition = schema.substring(start, schema.indexOf("\n);", start));

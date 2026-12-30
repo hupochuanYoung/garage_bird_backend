@@ -70,9 +70,9 @@ public class VehicleMapper {
   }
 
   /**
-   * Full vehicle snapshot for JOB.vehicle_snapshot_json (spec section 8). Internal use only.
+   * Full vehicle snapshot for JOB.vehicle_snapshot (spec section 8). Internal use only.
    */
-  public Map<String, Object> toSnapshotJson(VehicleEntity vehicle, Instant snapshotAt) {
+  public Map<String, Object> toSnapshot(VehicleEntity vehicle, Instant snapshotAt) {
     Map<String, Object> snapshot = new LinkedHashMap<>();
     snapshot.put("schema_version", 1);
     snapshot.put("snapshot_at", snapshotAt.toString());

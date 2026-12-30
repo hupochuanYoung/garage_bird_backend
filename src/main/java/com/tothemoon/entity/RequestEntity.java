@@ -58,12 +58,12 @@ public class RequestEntity {
   private RequestStatus status = RequestStatus.PENDING;
 
   @JdbcTypeCode(SqlTypes.JSON)
-  @Column(name = "customer_snapshot_json", nullable = false, columnDefinition = "jsonb")
-  private Map<String, Object> customerSnapshotJson;
+  @Column(name = "customer_snapshot", nullable = false, columnDefinition = "jsonb")
+  private Map<String, Object> customerSnapshot;
 
   @JdbcTypeCode(SqlTypes.JSON)
-  @Column(name = "vehicle_snapshot_json", nullable = false, columnDefinition = "jsonb")
-  private Map<String, Object> vehicleSnapshotJson;
+  @Column(name = "vehicle_snapshot", nullable = false, columnDefinition = "jsonb")
+  private Map<String, Object> vehicleSnapshot;
 
   @Enumerated(EnumType.STRING)
   @Column(name = "contact_channel", length = 40)

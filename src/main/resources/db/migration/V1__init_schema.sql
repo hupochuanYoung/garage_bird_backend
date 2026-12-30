@@ -200,8 +200,8 @@ CREATE TABLE request (
   type varchar(40) NOT NULL,
   source varchar(40) NOT NULL,
   status varchar(40) NOT NULL DEFAULT 'PENDING',
-  customer_snapshot_json jsonb NOT NULL,
-  vehicle_snapshot_json jsonb NOT NULL,
+  customer_snapshot jsonb NOT NULL,
+  vehicle_snapshot jsonb NOT NULL,
   contact_channel varchar(40),
   preferred_date date,
   preferred_bucket varchar(40),
@@ -220,8 +220,8 @@ CREATE TABLE request (
   CONSTRAINT fk_request_garage FOREIGN KEY (garage_id) REFERENCES garage (id),
   CONSTRAINT fk_request_customer FOREIGN KEY (garage_id, customer_id) REFERENCES customer (garage_id, id),
   CONSTRAINT fk_request_vehicle FOREIGN KEY (garage_id, vehicle_id) REFERENCES vehicle (garage_id, id),
-  CONSTRAINT ck_request_customer_snapshot_json_object CHECK (jsonb_typeof(customer_snapshot_json) = 'object'),
-  CONSTRAINT ck_request_vehicle_snapshot_json_object CHECK (jsonb_typeof(vehicle_snapshot_json) = 'object')
+  CONSTRAINT ck_request_customer_snapshot_object CHECK (jsonb_typeof(customer_snapshot) = 'object'),
+  CONSTRAINT ck_request_vehicle_snapshot_object CHECK (jsonb_typeof(vehicle_snapshot) = 'object')
 );
 
 ALTER TABLE request ADD CONSTRAINT uq_request_number UNIQUE (garage_id, request_number);
@@ -259,9 +259,9 @@ CREATE TABLE quote (
   quote_number varchar(48) NOT NULL,
   revision integer NOT NULL DEFAULT 0 CHECK (revision >= 0),
   status varchar(40) NOT NULL DEFAULT 'DRAFT',
-  garage_snapshot_json jsonb NOT NULL,
-  customer_snapshot_json jsonb NOT NULL,
-  vehicle_snapshot_json jsonb NOT NULL,
+  garage_snapshot jsonb NOT NULL,
+  customer_snapshot jsonb NOT NULL,
+  vehicle_snapshot jsonb NOT NULL,
   currency varchar(3) NOT NULL,
   subtotal_cents bigint NOT NULL DEFAULT 0,
   vat_total_cents bigint NOT NULL DEFAULT 0,
@@ -283,9 +283,9 @@ CREATE TABLE quote (
   CONSTRAINT uq_quote_tenant_id UNIQUE (garage_id, id),
   CONSTRAINT ck_quote_first_revision CHECK ((revision = 0) = (first_published_at IS NULL)),
   CONSTRAINT ck_quote_snapshot_objects CHECK (
-    jsonb_typeof(garage_snapshot_json) = 'object'
-    AND jsonb_typeof(customer_snapshot_json) = 'object'
-    AND jsonb_typeof(vehicle_snapshot_json) = 'object'),
+    jsonb_typeof(garage_snapshot) = 'object'
+    AND jsonb_typeof(customer_snapshot) = 'object'
+    AND jsonb_typeof(vehicle_snapshot) = 'object'),
   CONSTRAINT fk_quote_garage FOREIGN KEY (garage_id) REFERENCES garage (id),
   CONSTRAINT fk_quote_request FOREIGN KEY (garage_id, request_id) REFERENCES request (garage_id, id),
   CONSTRAINT ck_quote_subtotal_cents_nonneg CHECK (subtotal_cents >= 0),
@@ -333,24 +333,24 @@ CREATE TABLE quote_revision (
   subtotal_cents bigint NOT NULL CHECK (subtotal_cents >= 0),
   vat_total_cents bigint NOT NULL CHECK (vat_total_cents >= 0),
   total_cents bigint NOT NULL CHECK (total_cents >= 0),
-  snapshot_json jsonb NOT NULL,
+  quote_snapshot jsonb NOT NULL,
   user_id varchar(255) NOT NULL,
-  user_snapshot_json jsonb NOT NULL,
+  user_snapshot jsonb NOT NULL,
   published_at timestamptz NOT NULL,
   CONSTRAINT uq_quote_revision UNIQUE (garage_id, quote_id, revision),
   CONSTRAINT fk_revision_quote FOREIGN KEY (garage_id, quote_id) REFERENCES quote (garage_id, id),
   CONSTRAINT ck_revision_amounts CHECK (subtotal_cents + vat_total_cents = total_cents),
   CONSTRAINT ck_revision_payload CHECK (
-    jsonb_typeof(user_snapshot_json) = 'object'
-    AND jsonb_typeof(snapshot_json) = 'object'
-    AND snapshot_json ?& ARRAY['schema_version','snapshot_at','quote_number','revision','garage',
+    jsonb_typeof(user_snapshot) = 'object'
+    AND jsonb_typeof(quote_snapshot) = 'object'
+    AND quote_snapshot ?& ARRAY['schema_version','snapshot_at','quote_number','revision','garage',
                                'customer','vehicle','currency','pricing','items','valid_until']
-    AND snapshot_json->'revision' = to_jsonb(revision)
-    AND snapshot_json->>'currency' = currency
-    AND (snapshot_json->'pricing') @> jsonb_build_object('subtotal_cents',subtotal_cents,
+    AND quote_snapshot->'revision' = to_jsonb(revision)
+    AND quote_snapshot->>'currency' = currency
+    AND (quote_snapshot->'pricing') @> jsonb_build_object('subtotal_cents',subtotal_cents,
       'vat_total_cents',vat_total_cents,'total_cents',total_cents)
-    AND jsonb_typeof(snapshot_json->'items') = 'array'
-    AND jsonb_array_length(snapshot_json->'items') > 0)
+    AND jsonb_typeof(quote_snapshot->'items') = 'array'
+    AND jsonb_array_length(quote_snapshot->'items') > 0)
 );
 
 COMMENT ON TABLE quote_revision IS '正式发布的不可变报价版本，按报价与发布序号唯一';
@@ -362,9 +362,9 @@ COMMENT ON COLUMN quote_revision.currency IS '本版币种';
 COMMENT ON COLUMN quote_revision.subtotal_cents IS '本版未税总额，分';
 COMMENT ON COLUMN quote_revision.vat_total_cents IS '本版增值税总额，分';
 COMMENT ON COLUMN quote_revision.total_cents IS '本版含税总额，分';
-COMMENT ON COLUMN quote_revision.snapshot_json IS '完整对客报价、定价结果及有序明细快照';
+COMMENT ON COLUMN quote_revision.quote_snapshot IS '完整对客报价、定价结果及有序明细快照';
 COMMENT ON COLUMN quote_revision.user_id IS '发布人身份标识，无本地用户外键';
-COMMENT ON COLUMN quote_revision.user_snapshot_json IS '发布时的操作人快照';
+COMMENT ON COLUMN quote_revision.user_snapshot IS '发布时的操作人快照';
 COMMENT ON COLUMN quote_revision.published_at IS '本版正式发布时间';
 
 CREATE FUNCTION prevent_quote_revision_change() RETURNS trigger LANGUAGE plpgsql AS $
@@ -384,9 +384,9 @@ CREATE TABLE job (
   request_id bigint,
   quote_id bigint,
   quoted_revision integer,
-  garage_snapshot_json jsonb, -- 样例回填后立即设置 NOT NULL
-  customer_snapshot_json jsonb NOT NULL,
-  vehicle_snapshot_json jsonb NOT NULL,
+  garage_snapshot jsonb, -- 样例回填后立即设置 NOT NULL
+  customer_snapshot jsonb NOT NULL,
+  vehicle_snapshot jsonb NOT NULL,
   job_number varchar(48) NOT NULL,
   idempotency_key varchar(128),
   creation_fingerprint varchar(64),
@@ -416,8 +416,8 @@ CREATE TABLE job (
   CONSTRAINT ck_job_quote_version CHECK ((quote_id IS NULL) = (quoted_revision IS NULL)),
   CONSTRAINT fk_job_quote_revision FOREIGN KEY (garage_id, quote_id, quoted_revision)
     REFERENCES quote_revision (garage_id, quote_id, revision),
-  CONSTRAINT ck_job_customer_snapshot_json_object CHECK (jsonb_typeof(customer_snapshot_json) = 'object'),
-  CONSTRAINT ck_job_vehicle_snapshot_json_object CHECK (jsonb_typeof(vehicle_snapshot_json) = 'object'),
+  CONSTRAINT ck_job_customer_snapshot_object CHECK (jsonb_typeof(customer_snapshot) = 'object'),
+  CONSTRAINT ck_job_vehicle_snapshot_object CHECK (jsonb_typeof(vehicle_snapshot) = 'object'),
   CONSTRAINT ck_job_estimated_minutes_nonneg CHECK (estimated_minutes >= 0),
   CONSTRAINT ck_job_odometer_value_nonneg CHECK (odometer_value >= 0),
   CONSTRAINT ck_job_final_price_cents_nonneg CHECK (final_price_cents >= 0)
@@ -475,7 +475,7 @@ CREATE TABLE job_status_change (
   changed_by varchar(128) NOT NULL,
   actor_type varchar(16) NOT NULL DEFAULT 'SYSTEM' CHECK (actor_type IN ('USER','SYSTEM','CUSTOMER')),
   user_id varchar(255),
-  user_snapshot_json jsonb,
+  user_snapshot jsonb,
   note text,
   changed_at timestamptz NOT NULL,
   CONSTRAINT uq_job_status_change_tenant_id UNIQUE (garage_id, id),
@@ -500,7 +500,7 @@ CREATE TABLE audit_log (
   action varchar(64) NOT NULL,
   actor_type varchar(16) NOT NULL CHECK (actor_type IN ('USER','SYSTEM','CUSTOMER')),
   user_id varchar(255),
-  user_snapshot_json jsonb,
+  user_snapshot jsonb,
   changes_json jsonb,
   created_at timestamptz NOT NULL
 );
@@ -686,7 +686,7 @@ INSERT INTO customer_vehicle (id, garage_id, customer_id, vehicle_id, relationsh
   (3, 1, 3, 1, 'DRIVER', '2026-12-17T09:00:00Z', NULL);
 
 -- REQUEST: 11 rows
-INSERT INTO request (id, garage_id, customer_id, vehicle_id, request_number, type, source, status, customer_snapshot_json, vehicle_snapshot_json, contact_channel, preferred_date, preferred_bucket, customer_note, internal_note, closed_at, closed_reason, created_at, updated_at) VALUES
+INSERT INTO request (id, garage_id, customer_id, vehicle_id, request_number, type, source, status, customer_snapshot, vehicle_snapshot, contact_channel, preferred_date, preferred_bucket, customer_note, internal_note, closed_at, closed_reason, created_at, updated_at) VALUES
   (1, 1, NULL, NULL, 'R-0001', 'QUOTE', 'WEBSITE', 'AWAITING_CUSTOMER', '{"schema_version":1,"snapshot_at":"2026-12-17T08:00:00Z","name":"Declan Ryan","phone":"+447700900004","email":null}'::jsonb, '{"schema_version":1,"snapshot_at":"2026-12-17T08:00:00Z","make":"Skoda","model":"Octavia","year":2016,"reg_country":"IE"}'::jsonb, NULL, NULL, NULL, NULL, NULL, NULL, NULL, '2026-12-17T08:00:00Z', '2026-12-17T09:00:00Z'),
   (2, 1, NULL, NULL, 'R-0002', 'QUOTE', 'WEBSITE', 'AWAITING_CUSTOMER', '{"schema_version":1,"snapshot_at":"2026-12-17T09:00:00Z","name":"Aoife Kelly","phone":"+447700900005","email":null}'::jsonb, '{"schema_version":1,"snapshot_at":"2026-12-17T09:00:00Z","make":"Toyota","model":"Corolla","year":2019,"reg_country":"IE"}'::jsonb, NULL, NULL, NULL, NULL, NULL, NULL, NULL, '2026-12-17T09:00:00Z', '2026-12-17T09:00:00Z'),
   (3, 1, NULL, NULL, 'R-0003', 'BOOKING', 'WEBSITE', 'PENDING', '{"schema_version":1,"snapshot_at":"2026-12-17T09:00:00Z","name":"James Hart","phone":"+447700900006","email":null}'::jsonb, '{"schema_version":1,"snapshot_at":"2026-12-17T09:00:00Z","make":"Ford","model":"Focus","year":2015,"reg_country":"IE"}'::jsonb, NULL, '2026-12-21', 'MORNING', NULL, NULL, NULL, NULL, '2026-12-17T09:00:00Z', '2026-12-17T09:00:00Z'),
@@ -723,7 +723,7 @@ WITH examples (id, garage_id, request_id, quote_number, status, currency, subtot
   (5, 1, 5, 'Q-0005', 'DECLINED', 'EUR', 11382, 2618, 14000, NULL, '2026-12-31T17:00:00Z', '2026-12-17T09:00:00Z', NULL, '2026-12-17T12:00:00Z', NULL, NULL, '2026-12-17T09:00:00Z', '2026-12-17T12:00:00Z', 'PORTAL', NULL, NULL, NULL)
 )
 INSERT INTO quote (id, garage_id, request_id, quote_number, status, currency, subtotal_cents, vat_total_cents, total_cents, customer_note, valid_until, published_at, accepted_at, declined_at, public_token_hash, public_token_expires_at, created_at, updated_at, decision_actor, decision_channel, decision_note, cancellation_reason, revision, first_published_at,
-    garage_snapshot_json, customer_snapshot_json, vehicle_snapshot_json)
+    garage_snapshot, customer_snapshot, vehicle_snapshot)
 SELECT e.id,
        e.garage_id,
        e.request_id,
@@ -750,8 +750,8 @@ SELECT e.id,
       'phone',g.phone,'email',g.email,'address_line1',g.address_line1,'address_line2',g.address_line2,
       'city',g.city,'county',g.county,'eircode',g.eircode,'currency',g.currency,'timezone',g.timezone,
       'labour_rate_cents',g.labour_rate_cents),
-    r.customer_snapshot_json || jsonb_build_object('snapshot_at',e.created_at),
-    r.vehicle_snapshot_json || jsonb_build_object('snapshot_at',e.created_at)
+    r.customer_snapshot || jsonb_build_object('snapshot_at',e.created_at),
+    r.vehicle_snapshot || jsonb_build_object('snapshot_at',e.created_at)
 FROM examples e JOIN garage g ON g.id=e.garage_id
 JOIN request r ON r.garage_id=e.garage_id AND r.id=e.request_id;
 
@@ -783,12 +783,12 @@ WITH gross_lines AS (
   FROM priced GROUP BY garage_id, quote_id, vat_rate_bp
 )
 INSERT INTO quote_revision (garage_id, quote_id, revision, currency, subtotal_cents, vat_total_cents,
-    total_cents, snapshot_json, user_id, user_snapshot_json, published_at)
+    total_cents, quote_snapshot, user_id, user_snapshot, published_at)
 SELECT q.garage_id, q.id, q.revision, q.currency, q.subtotal_cents, q.vat_total_cents, q.total_cents,
   jsonb_build_object('schema_version',1,'snapshot_at',q.published_at,'quote_number',q.quote_number,
     'revision',q.revision,'currency',q.currency,'valid_until',q.valid_until,'customer_note',q.customer_note,
-    'garage',q.garage_snapshot_json - 'labour_rate_cents', 'customer',q.customer_snapshot_json,
-    'vehicle',q.vehicle_snapshot_json - 'internal_note',
+    'garage',q.garage_snapshot - 'labour_rate_cents', 'customer',q.customer_snapshot,
+    'vehicle',q.vehicle_snapshot - 'internal_note',
     'pricing',jsonb_build_object('subtotal_cents',q.subtotal_cents,'vat_total_cents',q.vat_total_cents,
       'total_cents',q.total_cents,'priced_items_total_cents',q.total_cents,'price_incomplete',false,
       'vat_breakdown',(SELECT jsonb_agg(jsonb_build_object('vat_rate_bp',a.vat_rate_bp,
@@ -801,7 +801,7 @@ SELECT q.garage_id, q.id, q.revision, q.currency, q.subtotal_cents, q.vat_total_
 FROM quote q WHERE q.revision=1;
 
 -- JOB: 4 rows
-INSERT INTO job (id, garage_id, customer_id, vehicle_id, request_id, quote_id, quoted_revision, customer_snapshot_json, vehicle_snapshot_json, job_number, source, stage, scheduled_date, scheduled_bucket, estimated_minutes, odometer_value, odometer_unit, currency, final_price_cents, customer_note, internal_note, cancellation_reason, created_at, updated_at, idempotency_key, creation_fingerprint) VALUES
+INSERT INTO job (id, garage_id, customer_id, vehicle_id, request_id, quote_id, quoted_revision, customer_snapshot, vehicle_snapshot, job_number, source, stage, scheduled_date, scheduled_bucket, estimated_minutes, odometer_value, odometer_unit, currency, final_price_cents, customer_note, internal_note, cancellation_reason, created_at, updated_at, idempotency_key, creation_fingerprint) VALUES
   (1, 1, 1, 1, NULL, NULL, NULL, '{"schema_version":1,"snapshot_at":"2026-12-17T09:00:00Z","id":1,"name":"Conor Walsh","phone":"+447700900001","email":null,"preferred_contact":"PHONE"}'::jsonb, '{"schema_version":1,"snapshot_at":"2026-12-17T09:00:00Z","id":1,"garage_id":1,"reg_number":"142-C-8831","reg_number_normalized":"142C8831","reg_country":"IE","vin":null,"make":"Honda","model":"Civic","variant":null,"year":2014,"fuel_type":"PETROL","engine_size_cc":1798,"transmission":"MANUAL","color":null,"last_odometer_value":109000,"last_odometer_unit":"KM","nct_due_date":"2026-12-22","last_service_date":"2025-12-17","internal_note":null,"created_at":"2025-12-17T09:00:00Z","updated_at":"2026-10-15T10:00:00Z"}'::jsonb, 'J-0001', 'PHONE', 'COLLECTED', '2026-12-17', 'MORNING', NULL, 112000, 'KM', 'EUR', 19500, NULL, NULL, NULL, '2026-12-17T09:00:00Z', '2026-12-17T12:00:00Z', NULL, NULL),
   (2, 1, 2, 1, NULL, NULL, NULL, '{"schema_version":1,"snapshot_at":"2026-12-17T09:00:00Z","id":2,"name":"Sean Murphy","phone":"+447700900002","email":null,"preferred_contact":"PHONE"}'::jsonb, '{"schema_version":1,"snapshot_at":"2026-12-17T09:00:00Z","id":1,"garage_id":1,"reg_number":"142-C-8831","reg_number_normalized":"142C8831","reg_country":"IE","vin":null,"make":"Honda","model":"Civic","variant":null,"year":2014,"fuel_type":"PETROL","engine_size_cc":1798,"transmission":"MANUAL","color":null,"last_odometer_value":109000,"last_odometer_unit":"KM","nct_due_date":"2026-12-22","last_service_date":"2025-12-17","internal_note":null,"created_at":"2025-12-17T09:00:00Z","updated_at":"2026-10-15T10:00:00Z"}'::jsonb, 'J-0002', 'PHONE', 'BOOKED', '2026-12-18', 'MORNING', 120, NULL, NULL, 'EUR', NULL, NULL, 'Friend is this visit contact', NULL, '2026-12-17T09:00:00Z', '2026-12-17T09:00:00Z', NULL, NULL),
   (3, 1, 1, 2, 4, 4, 1, '{"schema_version":1,"snapshot_at":"2026-12-17T10:05:00Z","id":1,"name":"Conor Walsh","phone":"+447700900001","email":null,"preferred_contact":"PHONE"}'::jsonb, '{"schema_version":1,"snapshot_at":"2026-12-17T10:05:00Z","id":2,"garage_id":1,"reg_number":"LM21 ABC","reg_number_normalized":"LM21ABC","reg_country":"GB","vin":null,"make":"BMW","model":"118i","variant":null,"year":2021,"fuel_type":null,"engine_size_cc":null,"transmission":null,"color":null,"last_odometer_value":null,"last_odometer_unit":null,"nct_due_date":null,"last_service_date":null,"internal_note":null,"created_at":"2026-12-17T09:00:00Z","updated_at":"2026-12-17T09:00:00Z"}'::jsonb, 'J-0003', 'PHONE', 'BOOKED', '2026-12-21', 'AFTERNOON', 240, NULL, NULL, 'EUR', NULL, NULL, NULL, NULL, '2026-12-17T10:05:00Z', '2026-12-17T10:05:00Z', NULL, NULL),
@@ -846,7 +846,7 @@ SELECT setval(pg_get_serial_sequence('job_status_change', 'id'), COALESCE(MAX(id
 -- Complete the snapshots for the fixed development examples before enabling auditing.
 UPDATE garage g SET last_job_sequence = COALESCE((
   SELECT max(substr(job_number, 3)::bigint) FROM job WHERE garage_id=g.id AND job_number ~ '^J-[0-9]+$'),0);
-UPDATE job j SET garage_snapshot_json = jsonb_build_object('id', g.id, 'name', g.name,
+UPDATE job j SET garage_snapshot = jsonb_build_object('id', g.id, 'name', g.name,
   'phone', g.phone, 'email', g.email, 'currency', g.currency, 'timezone', g.timezone,
   'schema_version', 1, 'snapshot_at', j.created_at)
 FROM garage g WHERE g.id=j.garage_id;
@@ -909,7 +909,7 @@ UPDATE job j SET subtotal_cents=a.net, vat_total_cents=j.final_price_cents-a.net
 FROM (SELECT job_id, sum(round(round(unit_price_cents::numeric*quantity_hundredths/100)*10000/(10000+vat_rate_bp)))::bigint net
       FROM job_item WHERE status <> 'CANCELLED' GROUP BY job_id) a
 WHERE a.job_id=j.id AND j.final_price_cents IS NOT NULL;
-ALTER TABLE job ALTER COLUMN garage_snapshot_json SET NOT NULL;
+ALTER TABLE job ALTER COLUMN garage_snapshot SET NOT NULL;
 ALTER TABLE job_status_change ALTER COLUMN actor_type DROP DEFAULT;
 ALTER TABLE job ADD CONSTRAINT ck_job_confirmed_amounts CHECK (
   num_nonnulls(subtotal_cents, vat_total_cents, final_price_cents) = 0 OR
@@ -940,7 +940,7 @@ BEGIN
       'decision_channel',row_data->'decision_channel','decision_note',row_data->'decision_note',
       'cancellation_reason',row_data->'cancellation_reason'));
   END IF;
-  INSERT INTO audit_log(garage_id,entity_type,entity_id,action,actor_type,user_id,user_snapshot_json,changes_json,created_at)
+  INSERT INTO audit_log(garage_id,entity_type,entity_id,action,actor_type,user_id,user_snapshot,changes_json,created_at)
   VALUES (coalesce((row_data->>'garage_id')::bigint,(row_data->>'id')::bigint), upper(TG_TABLE_NAME),
           (row_data->>'id')::bigint,action_name,coalesce(principal->>'type','SYSTEM'),
           principal->>'id',principal->'snapshot',delta,clock_timestamp());

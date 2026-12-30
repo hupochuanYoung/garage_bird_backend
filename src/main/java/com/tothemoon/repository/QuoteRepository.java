@@ -17,7 +17,7 @@ public interface QuoteRepository extends TenantRepository<QuoteEntity> {
   @org.springframework.data.jpa.repository.Modifying(flushAutomatically = true)
   @Query(value = """
       insert into quote_revision (garage_id, quote_id, revision, currency, subtotal_cents,
-          vat_total_cents, total_cents, snapshot_json, user_id, user_snapshot_json, published_at)
+          vat_total_cents, total_cents, quote_snapshot, user_id, user_snapshot, published_at)
       select q.garage_id, q.id, q.revision, q.currency, q.subtotal_cents, q.vat_total_cents,
           q.total_cents, cast(:payload as jsonb), actor->>'id', actor->'snapshot', q.published_at
       from quote q cross join (select cast(nullif(current_setting('garage.actor',true),'') as jsonb) actor) identity_data
@@ -27,7 +27,7 @@ public interface QuoteRepository extends TenantRepository<QuoteEntity> {
   int appendRevision(@Param("g") long garageId, @Param("id") long quoteId, @Param("payload") String payload);
 
   @Query(value = """
-      select cast(snapshot_json as text) from quote_revision
+      select cast(quote_snapshot as text) from quote_revision
       where garage_id=:g and quote_id=:id and revision=:revision
       """, nativeQuery = true)
   Optional<String> revision(@Param("g") long garageId, @Param("id") long quoteId,
