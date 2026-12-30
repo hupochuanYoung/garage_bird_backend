@@ -1369,3 +1369,37 @@ erDiagram
         timestamptz created_at "新增：操作发生时间"
     }
 ```
+
+
+```mermaid
+
+erDiagram
+    direction TB
+    garage ||..o{ garage_business_hours : "营业时段"
+    garage ||..o{ garage_closure : "停业记录"
+    garage ||..o{ garage_service : "服务目录"
+    garage ||..o{ customer : "客户档案"
+    garage ||..o{ vehicle : "车辆档案"
+    garage ||..o{ request : "业务请求"
+
+    customer ||..o{ customer_vehicle : "关联记录"
+    vehicle ||..o{ customer_vehicle : "关联记录"
+
+    customer |o..o{ request : "关联客户"
+    vehicle |o..o{ request : "关联车辆"
+    request ||..o{ request_item : "需求明细"
+    garage_service |o..o{ request_item : "目录服务"
+
+    request ||..o| quote : "报价"
+    quote ||..o{ quote_item : "报价明细"
+    garage_service |o..o{ quote_item : "目录服务"
+
+    request |o..o| job : "转为工单"
+    quote |o..o| job : "用于建单"
+    customer ||..o{ job : "工单客户"
+    vehicle ||..o{ job : "维修车辆"
+    job ||..o{ job_item : "维修明细"
+    job ||..o{ job_status_change : "阶段日志"
+    garage_service |o..o{ job_item : "目录服务"
+    quote_item |o..o{ job_item : "来源报价明细"
+```
