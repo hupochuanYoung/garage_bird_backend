@@ -13,12 +13,24 @@ import java.util.ArrayList;
 import java.util.List;
 
 public class IntakeRulesTest extends TestCase {
+  private record CatalogRow(Long makeId, String name, Long modelId, String modelName)
+      implements VehicleRepository.CatalogRow {
+    public Long getMakeId() { return makeId; }
+    public String getName() { return name; }
+    public String getIcon() { return null; }
+    public String[] getAliases() { return new String[0]; }
+    public Long getModelId() { return modelId; }
+    public String getModelName() { return modelName; }
+  }
+
   private final List<CustomerEntity> candidates = new ArrayList<>();
   private final List<CustomerVehicleEntity> history = new ArrayList<>();
 
   private <T> T repository(Class<T> type) {
     return type.cast(Proxy.newProxyInstance(type.getClassLoader(), new Class<?>[]{type},
         (proxy, method, args) -> switch (method.getName()) {
+          case "findVehicleCatalog" -> List.of(new CatalogRow(1L, "A", 9L, "First"),
+              new CatalogRow(1L, "A", 7L, "Second"), new CatalogRow(2L, "B", null, null));
           case "lockOrThrow" -> new GarageEntity();
           case "candidates", "lockForDeletion" -> candidates;
           case "idsWithJobs", "idsWithRequests" -> List.of();
@@ -33,8 +45,19 @@ public class IntakeRulesTest extends TestCase {
   }
 
   private ProfileService profiles() {
-    return new ProfileService(repository(GarageRepository.class), repository(CustomerRepository.class), null,
+    return new ProfileService(repository(GarageRepository.class), repository(CustomerRepository.class), repository(VehicleRepository.class),
         repository(CustomerVehicleRepository.class), null, new CustomerMapper(), null, null);
+  }
+
+  public void testVehicleCatalogKeepsMakeAndModelIds() {
+    var makes = profiles().vehicleCatalog().makes();
+    assertEquals(2, makes.size());
+    assertEquals(Long.valueOf(1), makes.get(0).id());
+    assertEquals(Long.valueOf(9), makes.get(0).models().get(0).id());
+    assertEquals(Long.valueOf(7), makes.get(0).models().get(1).id());
+    assertEquals("Second", makes.get(0).models().get(1).name());
+    assertEquals(Long.valueOf(2), makes.get(1).id());
+    assertTrue(makes.get(1).models().isEmpty());
   }
 
   public void testExactMatchOnlyFillsMissingContactFields() {

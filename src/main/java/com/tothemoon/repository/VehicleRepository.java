@@ -18,21 +18,23 @@ public interface VehicleRepository extends TenantRepository<VehicleEntity> {
         .orElseThrow(com.tothemoon.util.Preconditions::missing);
   }
 
-  interface MakeProjection {
+  interface CatalogRow {
+    Long getMakeId();
     String getName();
     String getIcon();
     String[] getAliases();
-    String[] getModels();
+    Long getModelId();
+    String getModelName();
   }
 
-  // Shared reference data. No tenant vehicle records are read here.
+  // Keep makes without models, and fetch each model ID alongside its name.
   @Query(value = """
-      SELECT make.name, make.icon, make.aliases,
-             ARRAY(SELECT model.name FROM vehicle_model model
-                   WHERE model.make_id = make.id ORDER BY model.name) AS models
-      FROM vehicle_make make ORDER BY make.name
+      SELECT make.id AS "makeId", make.name, make.icon, make.aliases,
+             model.id AS "modelId", model.name AS "modelName"
+      FROM vehicle_make make LEFT JOIN vehicle_model model ON model.make_id = make.id
+      ORDER BY make.name, make.id, model.name, model.id
       """, nativeQuery = true)
-  List<MakeProjection> findVehicleCatalog();
+  List<CatalogRow> findVehicleCatalog();
 
   @Query(value = """
       SELECT * FROM vehicle

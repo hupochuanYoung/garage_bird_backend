@@ -23,7 +23,9 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Instant;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.stream.Collectors;
 import java.util.HashMap;
 import java.util.Objects;
 
@@ -131,10 +133,15 @@ public class ProfileService {
 
   @Transactional(readOnly = true)
   public VehicleCatalogDTO vehicleCatalog() {
-    var makes = vehicles.findVehicleCatalog().stream().map(make -> {
+    var byMake = vehicles.findVehicleCatalog().stream().collect(Collectors.groupingBy(
+        VehicleRepository.CatalogRow::getMakeId, LinkedHashMap::new, Collectors.toList()));
+    var makes = byMake.values().stream().map(rows -> {
+      var make = rows.get(0);
+      var models = rows.stream().filter(row -> row.getModelId() != null)
+          .map(row -> new VehicleCatalogDTO.Model(row.getModelId(), row.getModelName())).toList();
       String path = make.getIcon() == null ? null : "/vehicle-makes/" + make.getIcon();
       if (path != null && !new ClassPathResource("static" + path).exists()) path = null;
-      return new VehicleCatalogDTO.Make(make.getName(), path, List.of(make.getAliases()), List.of(make.getModels()));
+      return new VehicleCatalogDTO.Make(make.getMakeId(), make.getName(), path, List.of(make.getAliases()), models);
     }).toList();
     return new VehicleCatalogDTO(makes);
   }
@@ -149,7 +156,7 @@ public class ProfileService {
     var vehicle = vehicles.getOrThrow(g, id);
     var customers = links.findByGarageIdAndVehicleIdAndEndedAtIsNullOrderByIdAsc(g, id).stream()
       .filter(link -> visibleCustomer(g, link.getCustomerId()))
-      .map(link -> new VehicleDTO.CustomerLink(link.getCustomerId(), link.getRelationship())).toList();
+      .map(link -> new VehicleDTO.CustomerLink(link.getId(), link.getCustomerId(), link.getRelationship())).toList();
     return vm.toDto(vehicle, customers);
   }
 

@@ -66,6 +66,7 @@ public record JobDTO(
   }
 
   public record JobStatusChangeDTO(
+    Long id,
     JobStage fromStage,
     JobStage toStage,
     Instant changedAt,

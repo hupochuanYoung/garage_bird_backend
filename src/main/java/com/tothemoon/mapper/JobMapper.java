@@ -30,7 +30,7 @@ public class JobMapper {
   }
 
   public JobStatusChangeDTO toStatusChangeDto(JobStatusChangeEntity c) {
-    return new JobStatusChangeDTO(c.getFromStage(), c.getToStage(), c.getChangedAt(), c.getChangedBy(), c.getNote());
+    return new JobStatusChangeDTO(c.getId(), c.getFromStage(), c.getToStage(), c.getChangedAt(), c.getChangedBy(), c.getNote());
   }
 
   public JobItemEntity fromItemInput(Long garageId, Long jobId, JobItemDTO in, int sortOrder) {

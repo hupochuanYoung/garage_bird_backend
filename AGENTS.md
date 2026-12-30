@@ -46,6 +46,8 @@
 ## Database
 
 - Use PostgreSQL.
+- Give every table a database-generated bigint identity primary key named id. Mark it explicitly in the ER diagram and map JPA entity IDs as Long with @Id and GenerationType.IDENTITY.
+- Map each entity-backed staff DTO’s own Long id, including nested rows. Never assign caller-supplied primary keys on insert. Keep existing line IDs usable for updates. Preserve public and historical quote contracts, and do not invent IDs for commands, snapshots or aggregate wrappers.
 - Manage database schema through Flyway.
 - Keep database constraints and foreign keys.
 - Breaking schema changes are allowed during development.

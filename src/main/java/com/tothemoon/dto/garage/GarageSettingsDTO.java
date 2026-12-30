@@ -36,10 +36,17 @@ public record GarageSettingsDTO(
   @JsonProperty(access = JsonProperty.Access.READ_ONLY) Boolean deleted,
   @JsonProperty(access = JsonProperty.Access.READ_ONLY) java.time.Instant deletedAt
 ) {
-  public record Closure(@NotNull LocalDate startDate, @NotNull LocalDate endDate, String reason) {
+  public record Closure(
+    @JsonProperty(access = JsonProperty.Access.READ_ONLY) Long id,
+    @NotNull LocalDate startDate,
+    @NotNull LocalDate endDate,
+    String reason
+  ) {
   }
 
   public record BusinessHours(
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    @JsonProperty(access = JsonProperty.Access.READ_ONLY) Long id,
     @NotNull Integer dayOfWeek,
     @NotNull LocalTime openTime,
     @NotNull LocalTime closeTime

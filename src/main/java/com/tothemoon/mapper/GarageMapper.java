@@ -15,11 +15,11 @@ import java.util.List;
 @Component
 public class GarageMapper {
   public BusinessHours toHoursDto(GarageBusinessHoursEntity h) {
-    return new BusinessHours(h.getDayOfWeek(), h.getOpenTime(), h.getCloseTime());
+    return new BusinessHours(h.getId(), h.getDayOfWeek(), h.getOpenTime(), h.getCloseTime());
   }
 
   public Closure toClosureDto(GarageClosureEntity c) {
-    return new Closure(c.getStartDate(), c.getEndDate(), c.getReason());
+    return new Closure(c.getId(), c.getStartDate(), c.getEndDate(), c.getReason());
   }
 
   public GarageSettingsDTO toDto(GarageEntity g, List<GarageBusinessHoursEntity> hours, List<GarageClosureEntity> closures) {
@@ -27,6 +27,8 @@ public class GarageMapper {
   }
 
   public PublicGarageDTO toPublic(GarageEntity g, List<GarageBusinessHoursEntity> hours, List<PublicServiceDTO> services) {
-    return new PublicGarageDTO(g.getName(), g.getPhone(), g.getAddressLine1(), g.getAddressLine2(), g.getCity(), g.getCounty(), g.getEircode(), g.getTimezone(), g.getCurrency(), hours.stream().map(this::toHoursDto).toList(), services);
+    return new PublicGarageDTO(g.getName(), g.getPhone(), g.getAddressLine1(), g.getAddressLine2(), g.getCity(), g.getCounty(), g.getEircode(), g.getTimezone(), g.getCurrency(), hours.stream()
+        .map(row -> new BusinessHours(null, row.getDayOfWeek(), row.getOpenTime(), row.getCloseTime()))
+        .toList(), services);
   }
 }

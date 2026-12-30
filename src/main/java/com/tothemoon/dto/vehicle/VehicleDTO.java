@@ -37,6 +37,10 @@ public record VehicleDTO(
   @JsonProperty(access = JsonProperty.Access.READ_ONLY) Boolean deleted,
   @JsonProperty(access = JsonProperty.Access.READ_ONLY) java.time.Instant deletedAt
 ) {
-  public record CustomerLink(@NotNull Long customerId, @NotNull VehicleRelationship relationship) {
+  public record CustomerLink(
+    @JsonProperty(access = JsonProperty.Access.READ_ONLY) Long id,
+    @NotNull Long customerId,
+    @NotNull VehicleRelationship relationship
+  ) {
   }
 }
