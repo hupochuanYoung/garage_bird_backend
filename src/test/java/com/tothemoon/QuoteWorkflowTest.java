@@ -274,8 +274,24 @@ public class QuoteWorkflowTest extends TestCase {
     } catch (ResponseStatusException expected) { assertEquals(404, expected.getStatusCode().value()); }
   }
 
+  public void testRequestItemIdIsReadOnly() throws Exception {
+    var json = new ObjectMapper().findAndRegisterModules();
+    var input = json.readValue("""
+        {"id":999,"serviceId":7,"description":"Inspection"}
+        """, com.tothemoon.dto.request.RequestDTO.RequestItemDTO.class);
+    assertNull(input.id());
+    var mapper = new com.tothemoon.mapper.RequestMapper(new com.tothemoon.mapper.SnapshotMapper());
+    var line = mapper.fromItemInput(1L, 2L, input, input.description(), 0);
+    assertNull(line.getId());
+    line.setId(42L);
+    var response = json.valueToTree(mapper.toItemDto(line, null));
+    assertEquals(42L, response.path("id").asLong());
+    assertEquals(7L, response.path("serviceId").asLong());
+  }
+
   public void testRequestCatalogAttributesAreHistorical() {
     var line = new RequestItemEntity();
+    line.setId(125L);
     var catalogService = new GarageServiceEntity();
     catalogService.setName("Original");
     catalogService.setPricingType(PricingType.FIXED);
@@ -286,6 +302,7 @@ public class QuoteWorkflowTest extends TestCase {
     catalogService.setEstimatedMinutes(90);
     var mapper = new com.tothemoon.mapper.RequestMapper(new com.tothemoon.mapper.SnapshotMapper());
     var item = mapper.toItemDto(line, 2300);
+    assertEquals(Long.valueOf(125), item.id());
     assertEquals("Original", item.serviceSnapshot().name());
     assertEquals(PricingType.FIXED, item.serviceSnapshot().pricingType());
     assertEquals(ServiceCategory.BRAKES, item.serviceSnapshot().category());

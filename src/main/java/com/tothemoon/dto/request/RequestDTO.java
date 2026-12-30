@@ -42,6 +42,7 @@ public record RequestDTO(
   @JsonProperty(access = JsonProperty.Access.READ_ONLY) java.time.Instant deletedAt
 ) {
   public record RequestItemDTO(
+    @JsonProperty(access = JsonProperty.Access.READ_ONLY) Long id,
     Long serviceId,
     String description,
     String note,

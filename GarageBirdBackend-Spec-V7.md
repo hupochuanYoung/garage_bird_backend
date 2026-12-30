@@ -202,7 +202,7 @@ DELETE /api/v1/garages/1/quotes?ids=201&ids=202
 | `QuoteDTO.QuoteItemDTO` | `Long id`（仅 PUT 识别原行） · `Long serviceId` · `Long unitPriceCents` · `Long lineTotalCents` RO · `Long lineVatCents` RO · `String description` · `Integer quantityHundredths` · `Integer vatRateBp` · `ItemUnit unit` · `Boolean deleted` RO · `Instant deletedAt` RO · `ServiceDTO.ServiceSnapshot serviceSnapshot` RO |
 | `QuoteDTO.GarageSnapshot` | 只读 · `String name` · `String phone` · `String email` · `String addressLine1` · `String addressLine2` · `String city` · `String county` · `String eircode` |
 | `RequestDTO` | `Long id` RO · `Long customerId` RO · `Long vehicleId` RO · `Long latestQuoteId` RO · `Long latestQuoteTotalCents` RO · `String requestNumber` RO · `String displayStatus` RO · `String customerNote` · `String internalNote` RO · `RequestType type` · `RequestStatus status` RO · `RequestSource source` RO · `ContactChannel contactChannel` · `ContactDTO customer` · `VehicleIdentityDTO vehicle` · `List<RequestItemDTO> items` · `LocalDate preferredDate` · `BookingBucket preferredBucket` · `QuoteStatus latestQuoteStatus` RO · `Instant latestQuoteValidUntil` RO · `Instant createdAt` RO · `RequestClosedReason closedReason` RO · `Boolean deleted` RO · `Instant deletedAt` RO |
-| `RequestDTO.RequestItemDTO` | `Long serviceId` · `String description` · `String note` · `Integer quantityHundredths` · `Integer defaultVatRateBp` RO · `Boolean deleted` RO · `Instant deletedAt` RO · `ServiceDTO.ServiceSnapshot serviceSnapshot` RO · `ItemUnit unit` RO |
+| `RequestDTO.RequestItemDTO` | `Long id` RO（数据库自增，提交时忽略） · `Long serviceId` · `String description` · `String note` · `Integer quantityHundredths` · `Integer defaultVatRateBp` RO · `Boolean deleted` RO · `Instant deletedAt` RO · `ServiceDTO.ServiceSnapshot serviceSnapshot` RO · `ItemUnit unit` RO |
 | `RequestUpdateDTO` | `RequestStatus status` · `RequestClosedReason closedReason` · `String internalNote` |
 | `ServiceDTO.ServiceSnapshot` | 只读 · `int schemaVersion` · `Instant snapshotAt` · `String name` · `ServiceCategory category` · `PricingType pricingType` · `Integer estimatedMinutes`（可空） |
 | `ServiceDTO` | `Long id` RO · `Long defaultPriceCents` · `String name` · `String description` · `ServiceCategory category` · `ServiceOrigin origin` RO · `PricingType pricingType` · `ItemUnit unit` · `Integer defaultVatRateBp` · `Integer estimatedMinutes` · `Integer sortOrder` · `Boolean active` · `Boolean visibleOnline` · `Boolean bookableOnline` · `Boolean deleted` RO · `Instant deletedAt` RO |
@@ -1363,7 +1363,7 @@ erDiagram
 
     request_item {
         timestamptz deleted_at "新增：软删除时间，空表示未删除"
-        bigint id PK
+        bigint id PK "数据库自增的需求明细主键"
         bigint garage_id FK
         bigint request_id FK
         bigint service_id FK

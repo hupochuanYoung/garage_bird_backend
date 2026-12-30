@@ -21,7 +21,7 @@ public class RequestMapper {
   }
 
   public RequestItemDTO toItemDto(RequestItemEntity i, Integer rate) {
-    return new RequestItemDTO(i.getServiceId(), i.getDescription(), i.getNote(), i.getQuantityHundredths(), rate, i.getDeletedAt() != null, i.getDeletedAt(),
+    return new RequestItemDTO(i.getId(), i.getServiceId(), i.getDescription(), i.getNote(), i.getQuantityHundredths(), rate, i.getDeletedAt() != null, i.getDeletedAt(),
       SnapshotMapper.toServiceDto(i.getServiceSnapshot()), i.getUnit());
   }
 
