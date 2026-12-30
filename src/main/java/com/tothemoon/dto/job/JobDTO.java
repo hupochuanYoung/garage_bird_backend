@@ -18,7 +18,6 @@ import java.util.List;
 @JsonInclude(JsonInclude.Include.NON_NULL)
 public record JobDTO(
   @JsonProperty(access = JsonProperty.Access.READ_ONLY) Long id,
-  @JsonProperty(access = JsonProperty.Access.READ_ONLY) Long requestId,
   @JsonProperty(access = JsonProperty.Access.READ_ONLY) Long quoteId,
   @JsonProperty(access = JsonProperty.Access.READ_ONLY) Integer quotedRevision,
   @JsonProperty(access = JsonProperty.Access.READ_ONLY) Long customerId,

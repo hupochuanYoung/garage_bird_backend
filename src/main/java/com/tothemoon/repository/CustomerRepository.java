@@ -69,12 +69,6 @@ public interface CustomerRepository extends TenantRepository<CustomerEntity> {
   List<CustomerEntity> lockForDeletion(@Param("g") long garageId, @Param("ids") List<Long> ids);
 
   @Query(value = """
-      select distinct customer_id from request
-      where garage_id = :g and customer_id in (:ids)
-      """, nativeQuery = true)
-  List<Long> idsWithRequests(@Param("g") long garageId, @Param("ids") List<Long> ids);
-
-  @Query(value = """
       select distinct customer_id from job
       where garage_id = :g and customer_id in (:ids)
       """, nativeQuery = true)

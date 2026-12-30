@@ -33,7 +33,7 @@ public class IntakeRulesTest extends TestCase {
               new CatalogRow(1L, "A", 7L, "Second"), new CatalogRow(2L, "B", null, null));
           case "lockOrThrow" -> new GarageEntity();
           case "candidates", "lockForDeletion" -> candidates;
-          case "idsWithJobs", "idsWithRequests" -> List.of();
+          case "idsWithJobs" -> List.of();
           case "idsWithEndedLinks" -> history.stream().map(CustomerVehicleEntity::getCustomerId).toList();
           case "findByGarageIdAndCustomerIdAndVehicleId" -> history;
           case "saveAndFlush" -> {

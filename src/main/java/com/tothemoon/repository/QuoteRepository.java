@@ -1,7 +1,7 @@
 package com.tothemoon.repository;
 
 import com.tothemoon.entity.QuoteEntity;
-import com.tothemoon.enums.QuoteStatus;
+import com.tothemoon.enums.*;
 import jakarta.persistence.LockModeType;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -19,12 +19,12 @@ public interface QuoteRepository extends TenantRepository<QuoteEntity> {
       insert into quote_revision (garage_id, quote_id, revision, currency, subtotal_cents,
           vat_total_cents, total_cents, quote_snapshot, user_id, user_snapshot, published_at)
       select q.garage_id, q.id, q.revision, q.currency, q.subtotal_cents, q.vat_total_cents,
-          q.total_cents, cast(:payload as jsonb), actor->>'id', actor->'snapshot', q.published_at
-      from quote q cross join (select cast(nullif(current_setting('garage.actor',true),'') as jsonb) actor) identity_data
+          q.total_cents, cast(:payload as jsonb), :actor, cast(:identity as jsonb), q.published_at
+      from quote q
       where q.garage_id=:g and q.id=:id and q.deleted_at is null and q.status='PUBLISHED'
-        and actor->>'type'='USER'
       """, nativeQuery = true)
-  int appendRevision(@Param("g") long garageId, @Param("id") long quoteId, @Param("payload") String payload);
+  int appendRevision(@Param("g") long garageId, @Param("id") long quoteId, @Param("payload") String payload,
+      @Param("actor") String actor, @Param("identity") String identity);
 
   @Query(value = """
       select cast(quote_snapshot as text) from quote_revision
@@ -35,12 +35,6 @@ public interface QuoteRepository extends TenantRepository<QuoteEntity> {
 
   @Query(value = "select distinct quote_id from quote_revision where garage_id=:g and quote_id in (:ids)", nativeQuery = true)
   List<Long> idsWithRevisions(@Param("g") long garageId, @Param("ids") List<Long> ids);
-
-  List<QuoteEntity> findByGarageIdAndRequestIdIn(Long garageId, List<Long> requestIds);
-
-  Optional<QuoteEntity> findByGarageIdAndRequestId(Long garageId, Long requestId);
-
-  boolean existsByGarageIdAndRequestIdAndStatus(Long garageId, Long requestId, QuoteStatus status);
 
   @Lock(LockModeType.PESSIMISTIC_WRITE)
   @Query("select q from QuoteEntity q where q.garageId = :garageId and q.id = :id")
@@ -61,11 +55,15 @@ public interface QuoteRepository extends TenantRepository<QuoteEntity> {
   @Query("select q from QuoteEntity q where q.garageId = :garageId"
     + " and (cast(:createdFrom as Instant) is null or q.createdAt >= :createdFrom)"
     + " and (cast(:createdBefore as Instant) is null or q.createdAt < :createdBefore)"
-    + " and (cast(:requestId as long) is null or q.requestId = :requestId)"
+    + " and (:type is null or q.type = :type) and (:source is null or q.source = :source)"
+    + " and (cast(:pattern as string) is null or lower(q.quoteNumber) like cast(:pattern as string)"
+    + " or lower(cast(q.customerSnapshot as String)) like cast(:pattern as string)"
+    + " or lower(cast(q.vehicleSnapshot as String)) like cast(:pattern as string))"
     + " and (:status is null or q.status = :status and (q.status <> :published or q.validUntil > :now)"
     + " or :status = :expired and q.status = :published and q.validUntil <= :now)"
     + " order by q.id desc")
-  Page<QuoteEntity> filter(@Param("garageId") Long garageId, @Param("requestId") Long requestId, @Param("status") QuoteStatus status,
+  Page<QuoteEntity> filter(@Param("garageId") Long garageId, @Param("type") QuoteType type,
+      @Param("source") IntakeSource source, @Param("pattern") String pattern, @Param("status") QuoteStatus status,
                            @Param("published") QuoteStatus published, @Param("expired") QuoteStatus expired, @Param("now") Instant now,
       @Param("createdFrom") Instant createdFrom, @Param("createdBefore") Instant createdBefore, Pageable pageable);
 

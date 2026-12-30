@@ -1,6 +1,6 @@
 package com.tothemoon.enums;
 
-public enum RequestSource {
+public enum IntakeSource {
   PHONE,
   WALK_IN,
   APP,

@@ -1,7 +1,7 @@
 package com.tothemoon.entity;
 
-import com.tothemoon.enums.ContactChannel;
-import com.tothemoon.enums.QuoteStatus;
+import com.tothemoon.enums.*;
+import java.time.LocalDate;
 import jakarta.persistence.*;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
@@ -19,7 +19,7 @@ import java.time.Instant;
 @NoArgsConstructor
 @Entity
 @Table(name = "quote")
-@org.hibernate.annotations.SQLRestriction("deleted_at is null and request_id in (select r.id from request r where r.deleted_at is null)")
+@org.hibernate.annotations.SQLRestriction("deleted_at is null")
 public class QuoteEntity {
   @jakarta.persistence.Column(name = "deleted_at")
   private java.time.Instant deletedAt;
@@ -44,8 +44,28 @@ public class QuoteEntity {
   @Column(name = "garage_id", nullable = false, updatable = false)
   private Long garageId;
 
-  @Column(name = "request_id", nullable = false)
-  private Long requestId;
+  @Enumerated(EnumType.STRING)
+  @Column(nullable = false, updatable = false)
+  private QuoteType type;
+
+  @Enumerated(EnumType.STRING)
+  @Column(nullable = false, updatable = false)
+  private IntakeSource source;
+
+  @Enumerated(EnumType.STRING)
+  private ContactChannel contactChannel;
+  private LocalDate preferredDate;
+  @Enumerated(EnumType.STRING)
+  private BookingBucket preferredBucket;
+  private String internalNote;
+  private String quoteNote;
+  private Instant closedAt;
+  @Enumerated(EnumType.STRING)
+  private QuoteClosedReason closedReason;
+
+  @org.hibernate.annotations.JdbcTypeCode(org.hibernate.type.SqlTypes.JSON)
+  @Column(columnDefinition = "jsonb")
+  private java.util.Map<String, Object> intakeSnapshot;
 
   @Column(name = "quote_number", nullable = false, length = 48)
   private String quoteNumber;

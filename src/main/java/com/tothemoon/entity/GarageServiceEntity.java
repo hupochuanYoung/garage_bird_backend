@@ -95,6 +95,16 @@ public class GarageServiceEntity {
     values.put("category", category.name());
     values.put("pricing_type", pricingType.name());
     values.put("estimated_minutes", estimatedMinutes);
+    values.put("id", id);
+    values.put("description", description);
+    values.put("origin", origin.name());
+    values.put("default_price_cents", defaultPriceCents);
+    values.put("default_vat_rate_bp", defaultVatRateBp);
+    values.put("unit", unit.name());
+    values.put("sort_order", sortOrder);
+    values.put("active", active);
+    values.put("visible_online", visibleOnline);
+    values.put("bookable_online", bookableOnline);
     return values;
   }
 

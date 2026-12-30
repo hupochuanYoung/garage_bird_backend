@@ -16,7 +16,6 @@ import java.util.List;
 
 public record CreateJobDTO(
   @NotNull JobCreateMode mode,
-  Long requestId,
   Long acceptedQuoteId,
   Long customerId,
   Long vehicleId,

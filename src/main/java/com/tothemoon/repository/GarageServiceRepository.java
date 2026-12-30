@@ -33,8 +33,6 @@ public interface GarageServiceRepository extends TenantRepository<GarageServiceE
   List<GarageServiceEntity> lockForDeletion(@Param("g") long garageId, @Param("ids") List<Long> ids);
 
   @Query(value = """
-      select service_id from request_item where garage_id = :g and service_id in (:ids)
-      union
       select service_id from quote_item where garage_id = :g and service_id in (:ids)
       union
       select service_id from job_item where garage_id = :g and service_id in (:ids)

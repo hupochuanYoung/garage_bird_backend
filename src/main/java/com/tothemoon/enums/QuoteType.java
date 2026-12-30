@@ -1,6 +1,6 @@
 package com.tothemoon.enums;
 
-public enum RequestType {
+public enum QuoteType {
   QUOTE,
   BOOKING
 }

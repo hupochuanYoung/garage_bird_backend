@@ -7,7 +7,7 @@ import com.tothemoon.entity.*;
 import com.tothemoon.enums.*;
 import com.tothemoon.mapper.QuoteMapper;
 import com.tothemoon.repository.*;
-import com.tothemoon.service.RequestQuoteService;
+import com.tothemoon.service.QuoteService;
 import junit.framework.TestCase;
 import org.springframework.web.server.ResponseStatusException;
 
@@ -18,26 +18,24 @@ import java.util.*;
 public class QuoteWorkflowTest extends TestCase {
   private final GarageEntity garage = new GarageEntity();
   private final List<String> versions = new ArrayList<>();
-  private boolean creating;
+  private final GarageServiceEntity catalog = new GarageServiceEntity();
   private QuoteEntity created;
-  private final RequestEntity request = new RequestEntity();
   private final QuoteEntity quote = new QuoteEntity();
   private final List<QuoteItemEntity> lines = new ArrayList<>();
-  private RequestQuoteService service;
+  private QuoteService service;
   private final List<QuoteEntity> deletionRows = new ArrayList<>();
   private QuoteDTO edit;
   private final Instant from = Instant.parse("2026-03-29T00:00:00Z");
   private final Instant before = Instant.parse("2026-03-29T23:00:00Z");
 
   public void testCreationWindowBeforePagination() {
-    service.requests(1, null, null, null, null, from, before, 0, 15);
-    service.quotes(1, null, null, from, before, 0, 15);
+    service.quotes(1, null, null, null, null, from, before, 0, 15);
     try {
-      service.requests(1, null, null, null, null, before, from, 0, 15);
+      service.quotes(1, null, null, null, null, before, from, 0, 15);
       fail("Reversed range");
     } catch (ResponseStatusException e) { assertEquals(400, e.getStatusCode().value()); }
     try {
-      service.quotes(1, null, null, from, from, 0, 15);
+      service.quotes(1, null, null, null, null, from, from, 0, 15);
       fail("Empty range");
     } catch (ResponseStatusException e) { assertEquals(400, e.getStatusCode().value()); }
   }
@@ -51,7 +49,7 @@ public class QuoteWorkflowTest extends TestCase {
           yield org.springframework.data.domain.Page.empty((org.springframework.data.domain.Pageable) args[args.length - 1]);
         }
         case "lockOrThrow" -> garage;
-        case "findForUpdate" -> Optional.of(type == RequestRepository.class ? request : (created == null ? quote : created));
+        case "findForUpdate" -> Optional.of(created == null ? quote : created);
         case "idsWithRevisions" -> versions.isEmpty() ? List.of() : List.of(3L);
         case "appendRevision" -> {
           versions.add((String) args[2]);
@@ -66,15 +64,22 @@ public class QuoteWorkflowTest extends TestCase {
         case "findByPublicTokenHash" -> Optional.of(quote);
         case "lockForDeletion" -> {
           assertEquals(1L, args[0]);
-          yield type == RequestRepository.class ? List.of(request) : deletionRows;
+          yield deletionRows;
         }
-        case "findByGarageIdAndRequestIdIn" -> deletionRows;
         case "idsWithJobs", "idsWithJobItems" -> List.of();
-        case "getOrThrow" -> type == RequestRepository.class ? request : (created == null ? quote : created);
-        case "findByGarageIdAndRequestId" -> creating ? Optional.empty() : Optional.of(quote);
-        case "existsByGarageIdAndRequestId" -> false;
+        case "getOrThrow" -> {
+          if (type != GarageServiceRepository.class) yield created == null ? quote : created;
+          if (args[1].equals(9L)) yield catalog;
+          var part = new GarageServiceEntity();
+          part.setId(8L);
+          part.setName("Part");
+          part.setDefaultVatRateBp(1350);
+          part.setUnit(ItemUnit.ITEM);
+          yield part;
+        }
+        case "findByGarageIdAndQuoteId" -> Optional.empty();
         case "findByGarageIdAndQuoteIdOrderBySortOrderAscIdAsc" -> lines.stream().filter(line -> line.getDeletedAt() == null).toList();
-        case "saveAndFlush" -> {
+        case "save", "saveAndFlush" -> {
           if (args[0] instanceof QuoteEntity saved) {
             assertNotNull(saved.getGarageSnapshot());
             assertNotNull(saved.getCustomerSnapshot());
@@ -97,43 +102,98 @@ public class QuoteWorkflowTest extends TestCase {
     garage.setActive(true);
     garage.setCurrency("EUR");
     garage.setAddressLine1("Original");
-    request.setCustomerSnapshot(new HashMap<>(Map.of("name", "Customer")));
-    request.setVehicleSnapshot(new HashMap<>(Map.of("make", "Car")));
     quote.setGarageSnapshot(Map.of("address_line1", "Original"));
-    quote.setCustomerSnapshot(Map.of("name", "Customer"));
+    quote.setCustomerSnapshot(Map.of("name", "Customer", "phone", "123"));
+    quote.setType(QuoteType.QUOTE);
+    catalog.setId(9L);
+    catalog.setName("Brake discs");
+    catalog.setVisibleOnline(true);
+    catalog.setBookableOnline(true);
+    catalog.setPricingType(PricingType.FIXED);
+    catalog.setDefaultPriceCents(12300L);
+    catalog.setDefaultVatRateBp(2300);
     quote.setVehicleSnapshot(Map.of("make", "Car"));
     quote.setCurrency("EUR");
-    request.setId(2L);
-    request.setStatus(RequestStatus.AWAITING_CUSTOMER);
     quote.setGarageId(1L);
-    quote.setRequestId(2L);
     quote.setId(3L);
     quote.setQuoteNumber("Q-3");
     quote.setStatus(QuoteStatus.PUBLISHED);
     quote.setPublicTokenHash("old");
     var original = new QuoteItemEntity();
     original.setId(10L);
+    original.setVatRateBp(2300);
+    original.setDescription("Pads");
     lines.add(original);
     var mapper = new ObjectMapper().findAndRegisterModules();
     service = serviceFor("https://garage.example");
     edit = mapper.readValue("""
-      {"items":[{"description":"Brake discs","unitPriceCents":6150,"quantityHundredths":200,
+      {"type":"QUOTE","customer":{"name":"Customer","phone":"123"},"vehicle":{"make":"Car"},
+       "items":[{"serviceId":9,"description":"Brake discs","unitPriceCents":6150,"quantityHundredths":200,
       "unit":"JOB","vatRateBp":2300}],"validUntil":"%s"}
       """.formatted(Instant.now().plusSeconds(3600)), QuoteDTO.class);
   }
 
-  private RequestQuoteService serviceFor(String origin) {
-    return new RequestQuoteService(repository(GarageRepository.class), repository(RequestRepository.class),
-      null, repository(QuoteRepository.class), repository(QuoteItemRepository.class),
-      repository(JobRepository.class), null, null, new QuoteMapper(), new ObjectMapper(), origin);
+  private QuoteService serviceFor(String origin) {
+    var user = new com.tothemoon.access.CurrentUser() {
+      @Override public String name() { return "staff"; }
+    };
+    return new QuoteService(repository(GarageRepository.class), repository(QuoteRepository.class),
+        repository(QuoteItemRepository.class), repository(JobRepository.class),
+        repository(GarageServiceRepository.class), new QuoteMapper(),
+        new ObjectMapper().findAndRegisterModules(), user, origin);
+  }
+
+  public void testPortalUsesCatalogueAndFreezesIntake() {
+    lines.clear();
+    service.submitPublic(1, edit);
+    assertEquals(QuoteStatus.PENDING, created.getStatus());
+    assertEquals(IntakeSource.WEBSITE, created.getSource());
+    assertNull(created.getValidUntil());
+    assertNotNull(created.getIntakeSnapshot());
+    assertEquals(Long.valueOf(24600), created.getTotalCents());
+    assertTrue(versions.isEmpty());
+  }
+
+  public void testBookingRequiresSlotAndVat() throws Exception {
+    var json = new ObjectMapper().findAndRegisterModules();
+    var booking = json.valueToTree(edit);
+    ((com.fasterxml.jackson.databind.node.ObjectNode) booking).put("type", "BOOKING");
+    try {
+      service.submitPublic(1, json.treeToValue(booking, QuoteDTO.class));
+      fail();
+    } catch (ResponseStatusException expected) { assertEquals(400, expected.getStatusCode().value()); }
+    catalog.setDefaultVatRateBp(null);
+    try {
+      service.submitPublic(1, edit);
+      fail();
+    } catch (ResponseStatusException expected) { assertEquals(400, expected.getStatusCode().value()); }
+  }
+
+  public void testPriceOverrideKeepsCapturedRate() throws Exception {
+    lines.clear();
+    var json = new ObjectMapper().findAndRegisterModules();
+    var first = service.createQuote(1, edit, true);
+    catalog.setDefaultVatRateBp(1350);
+    catalog.setDefaultPriceCents(1L);
+    var tree = json.valueToTree(first);
+    var line = (com.fasterxml.jackson.databind.node.ObjectNode) tree.at("/items/0");
+    line.put("unitPriceCents", 5535).remove("vatRateBp");
+    var second = service.updateQuote(1, 3, json.treeToValue(tree, QuoteDTO.class), true);
+    assertEquals(Long.valueOf(11070), second.pricing().totalCents());
+    assertEquals(Long.valueOf(2070), second.pricing().vatTotalCents());
+    assertEquals(Integer.valueOf(2300), second.items().get(0).vatRateBp());
+    assertEquals(Long.valueOf(12300), second.items().get(0).serviceSnapshot().defaultPriceCents());
+    line.put("vatRateBp", 1350);
+    try {
+      service.updateQuote(1, 3, json.treeToValue(tree, QuoteDTO.class), true);
+      fail();
+    } catch (ResponseStatusException expected) { assertEquals(400, expected.getStatusCode().value()); }
+    assertEquals(2, versions.size());
   }
 
   public void testCreateCapturesBeforeInsertWithoutProfileIds() {
-    creating = true;
     lines.clear();
-    var draft = service.createQuote(1, 2, edit, false);
-    request.getCustomerSnapshot().put("name", "Changed");
-    request.getVehicleSnapshot().put("make", "Changed");
+    var draft = service.createQuote(1, edit, false);
     garage.setAddressLine1("Changed");
     assertEquals(Integer.valueOf(0), draft.revision());
     assertEquals("Original", created.getGarageSnapshot().get("address_line1"));
@@ -199,7 +259,7 @@ public class QuoteWorkflowTest extends TestCase {
     var first = service.updateQuote(1, 3, edit, true);
     var mapper = new ObjectMapper().findAndRegisterModules();
     var adjusted = mapper.readValue("""
-      {"items":[{"id":%d,"description":"Brake discs","unitPriceCents":5150,"quantityHundredths":200,
+      {"items":[{"id":%d,"serviceId":9,"description":"Brake discs","unitPriceCents":5150,"quantityHundredths":200,
       "unit":"JOB","vatRateBp":2300}],"validUntil":"%s"}
       """.formatted(first.items().get(0).id(), edit.validUntil()), QuoteDTO.class);
     service.updateQuote(1, 3, adjusted, true);
@@ -274,53 +334,10 @@ public class QuoteWorkflowTest extends TestCase {
     } catch (ResponseStatusException expected) { assertEquals(404, expected.getStatusCode().value()); }
   }
 
-  public void testRequestItemIdIsReadOnly() throws Exception {
-    var json = new ObjectMapper().findAndRegisterModules();
-    var input = json.readValue("""
-        {"id":999,"serviceId":7,"description":"Inspection"}
-        """, com.tothemoon.dto.request.RequestDTO.RequestItemDTO.class);
-    assertNull(input.id());
-    var mapper = new com.tothemoon.mapper.RequestMapper(new com.tothemoon.mapper.SnapshotMapper());
-    var line = mapper.fromItemInput(1L, 2L, input, input.description(), 0);
-    assertNull(line.getId());
-    line.setId(42L);
-    var response = json.valueToTree(mapper.toItemDto(line, null));
-    assertEquals(42L, response.path("id").asLong());
-    assertEquals(7L, response.path("serviceId").asLong());
-  }
-
-  public void testRequestCatalogAttributesAreHistorical() {
-    var line = new RequestItemEntity();
-    line.setId(125L);
-    var catalogService = new GarageServiceEntity();
-    catalogService.setName("Original");
-    catalogService.setPricingType(PricingType.FIXED);
-    catalogService.setCategory(ServiceCategory.BRAKES);
-    catalogService.setUnit(ItemUnit.JOB);
-    catalogService.setEstimatedMinutes(50);
-    line.capture(catalogService);
-    catalogService.setEstimatedMinutes(90);
-    var mapper = new com.tothemoon.mapper.RequestMapper(new com.tothemoon.mapper.SnapshotMapper());
-    var item = mapper.toItemDto(line, 2300);
-    assertEquals(Long.valueOf(125), item.id());
-    assertEquals("Original", item.serviceSnapshot().name());
-    assertEquals(PricingType.FIXED, item.serviceSnapshot().pricingType());
-    assertEquals(ServiceCategory.BRAKES, item.serviceSnapshot().category());
-    assertEquals(ItemUnit.JOB, item.unit());
-    assertEquals(Integer.valueOf(50), item.serviceSnapshot().estimatedMinutes());
-  }
-
   public void testVersionBlocksDeletionEvenWithoutTimestamps() {
     versions.add("present");
     quote.setStatus(QuoteStatus.DRAFT);
     deletionRows.add(quote);
-    request.setStatus(RequestStatus.PENDING);
-    try {
-      service.deleteRequests(1, List.of(2L));
-      fail();
-    } catch (com.tothemoon.service.BusinessConflict expected) {
-      assertNull(request.getDeletedAt());
-    }
     try {
       service.deleteQuotes(1, List.of(3L));
       fail();
@@ -349,9 +366,9 @@ public class QuoteWorkflowTest extends TestCase {
     var json = new ObjectMapper().findAndRegisterModules();
     var input = json.readValue("""
       {"pricing":{"totalCents":1},"items":[
-        {"description":"Service","unit":"JOB","quantityHundredths":100,"unitPriceCents":12300,
+        {"serviceId":9,"description":"Service","unit":"JOB","quantityHundredths":100,"unitPriceCents":12300,
          "vatRateBp":2300,"lineTotalCents":1,"lineVatCents":1},
-        {"description":"Part","unit":"ITEM","quantityHundredths":100,"unitPriceCents":11350,"vatRateBp":1350}
+        {"serviceId":8,"description":"Part","unit":"ITEM","quantityHundredths":100,"unitPriceCents":11350,"vatRateBp":1350}
       ]}
       """, QuoteDTO.class);
     assertNull(input.pricing());
@@ -390,14 +407,9 @@ public class QuoteWorkflowTest extends TestCase {
     assertNull(result.declinedAt());
     assertNull(quote.getPublicTokenHash());
     assertEquals(QuoteStatus.DRAFT, result.status());
-    assertEquals(RequestStatus.PENDING, request.getStatus());
   }
 
-  public void testDuplicateAndAcceptedQuoteAreProtected() {
-    try {
-      service.createQuote(1, 2, edit, true);
-      fail();
-    } catch (ResponseStatusException e) { assertEquals(409, e.getStatusCode().value()); }
+  public void testAcceptedQuoteProtected() {
     quote.setStatus(QuoteStatus.ACCEPTED);
     try {
       service.updateQuote(1, 3, edit, true);
@@ -430,18 +442,6 @@ public class QuoteWorkflowTest extends TestCase {
     service.deleteQuotes(1, List.of(3L));
     assertNotNull(quote.getDeletedAt());
     assertEquals(QuoteStatus.DRAFT, quote.getStatus());
-    assertNull(request.getDeletedAt());
-    assertNull(lines.get(0).getDeletedAt());
-  }
-
-  public void testRequestDeletionPreservesLinkedDraft() {
-    request.setStatus(RequestStatus.PENDING);
-    quote.setStatus(QuoteStatus.DRAFT);
-    deletionRows.add(quote);
-    service.deleteRequests(1, List.of(2L));
-    assertNotNull(request.getDeletedAt());
-    assertEquals(RequestStatus.PENDING, request.getStatus());
-    assertNull(quote.getDeletedAt());
     assertNull(lines.get(0).getDeletedAt());
   }
 }

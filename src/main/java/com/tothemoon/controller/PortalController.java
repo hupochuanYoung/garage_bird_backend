@@ -3,10 +3,10 @@ package com.tothemoon.controller;
 import com.tothemoon.dto.portal.AvailabilityDTO;
 import com.tothemoon.dto.portal.PublicGarageDTO;
 import com.tothemoon.dto.portal.PublicQuoteDTO;
-import com.tothemoon.dto.portal.PublicRequestReceiptDTO;
-import com.tothemoon.dto.request.RequestDTO;
+import com.tothemoon.dto.portal.PublicQuoteReceiptDTO;
+import com.tothemoon.dto.quote.QuoteDTO;
 import com.tothemoon.service.GarageService;
-import com.tothemoon.service.RequestQuoteService;
+import com.tothemoon.service.QuoteService;
 import jakarta.validation.Valid;
 import org.springframework.http.CacheControl;
 import org.springframework.http.HttpStatus;
@@ -20,9 +20,9 @@ import java.util.List;
 @RequestMapping("/api/v1/public")
 public class PortalController {
   private final GarageService garages;
-  private final RequestQuoteService workflow;
+  private final QuoteService workflow;
 
-  public PortalController(GarageService garages, RequestQuoteService workflow) {
+  public PortalController(GarageService garages, QuoteService workflow) {
     this.garages = garages;
     this.workflow = workflow;
   }
@@ -37,9 +37,9 @@ public class PortalController {
     return garages.availability(publicGarage, from, to, true);
   }
 
-  @PostMapping("/garages/{publicGarage}/requests")
+  @PostMapping("/garages/{publicGarage}/quotes")
   @ResponseStatus(HttpStatus.CREATED)
-  public PublicRequestReceiptDTO submit(@PathVariable long publicGarage, @Valid @RequestBody RequestDTO in) {
+  public PublicQuoteReceiptDTO submit(@PathVariable long publicGarage, @Valid @RequestBody QuoteDTO in) {
     return workflow.submitPublic(publicGarage, in);
   }
 

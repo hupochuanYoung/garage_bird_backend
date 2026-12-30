@@ -34,5 +34,7 @@ public record ServiceDTO(
 ) {
   /** Read-only catalog data captured when the line was created. */
   public record ServiceSnapshot(int schemaVersion, java.time.Instant snapshotAt, String name,
-      ServiceCategory category, PricingType pricingType, Integer estimatedMinutes) {}
+      ServiceCategory category, PricingType pricingType, Integer estimatedMinutes,
+      Long id, String description, ServiceOrigin origin, Long defaultPriceCents, Integer defaultVatRateBp,
+      ItemUnit unit, Integer sortOrder, Boolean active, Boolean visibleOnline, Boolean bookableOnline) {}
 }

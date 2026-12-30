@@ -47,8 +47,6 @@ public class JobEntity {
   @Column(name = "vehicle_id", nullable = false)
   private Long vehicleId;
 
-  @Column(name = "request_id")
-  private Long requestId;
 
   @Column(name = "quote_id")
   private Long quoteId;
@@ -67,7 +65,7 @@ public class JobEntity {
 
   @Enumerated(EnumType.STRING)
   @Column(name = "source", nullable = false, length = 40)
-  private RequestSource source;
+  private IntakeSource source;
 
   @Enumerated(EnumType.STRING)
   @Column(name = "stage", nullable = false, length = 40)

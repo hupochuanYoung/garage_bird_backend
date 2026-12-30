@@ -9,8 +9,7 @@ import com.tothemoon.entity.QuoteItemEntity;
 import com.tothemoon.util.PricingCalculator.LineAmounts;
 import com.tothemoon.util.PricingCalculator.Summary;
 import java.util.stream.IntStream;
-import com.tothemoon.util.TextUtils;
-import com.tothemoon.enums.QuoteStatus;
+import com.tothemoon.enums.*;
 import org.springframework.stereotype.Component;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
@@ -43,7 +42,9 @@ public class QuoteMapper {
   public QuoteDTO toDto(QuoteEntity q, List<QuoteItemEntity> items, Summary pricing, String shareUrl) {
     var lines = pricing == null ? null : IntStream.range(0, items.size())
       .mapToObj(index -> toItemDto(items.get(index), pricing.lines().get(index))).toList();
-    return new QuoteDTO(q.getId(), q.getRequestId(), PricingMapper.quote(q, pricing), q.getQuoteNumber(),
+    return new QuoteDTO(q.getId(), q.getType(), q.getSource(), q.getContactChannel(), q.getPreferredDate(),
+      q.getPreferredBucket(), pricing == null ? null : q.getInternalNote(), q.getQuoteNote(), q.getClosedAt(),
+      q.getClosedReason(), PricingMapper.quote(q, pricing), q.getQuoteNumber(),
       q.getCurrency(), q.getCustomerNote(), q.getDecisionActor(), pricing == null ? null : q.getDecisionNote(),
       q.getCancellationReason(), shareUrl, q.effectiveStatus(), lines, q.getValidUntil(), q.getCreatedAt(),
       q.getPublishedAt(), q.getFirstPublishedAt(), q.getAcceptedAt(), q.getDeclinedAt(), q.getDecisionChannel(), q.getDeletedAt() != null, q.getDeletedAt(),
@@ -61,12 +62,15 @@ public class QuoteMapper {
 
   public record PublishedQuote(int schemaVersion, Instant snapshotAt, String quoteNumber,
       int revision, GarageSnapshot garage, ContactDTO customer, VehicleIdentityDTO vehicle,
-      String currency, PricingDTO pricing, List<QuoteItemDTO> items, String customerNote, Instant validUntil) {}
+      String currency, PricingDTO pricing, List<QuoteItemDTO> items, String customerNote, Instant validUntil,
+      QuoteType type, IntakeSource source, ContactChannel contactChannel, java.time.LocalDate preferredDate,
+      BookingBucket preferredBucket, String quoteNote) {}
 
   public String freeze(QuoteDTO quote) {
     var published = new PublishedQuote(1, quote.publishedAt(), quote.quoteNumber(), quote.revision(),
         quote.garage(), quote.customer(), quote.vehicle(), quote.currency(), quote.pricing(),
-        quote.items(), quote.customerNote(), quote.validUntil());
+        quote.items(), quote.customerNote(), quote.validUntil(),
+        quote.type(), quote.source(), quote.contactChannel(), quote.preferredDate(), quote.preferredBucket(), quote.quoteNote());
     try {
       return STORAGE.writeValueAsString(published);
     } catch (JsonProcessingException failure) {
@@ -93,7 +97,8 @@ public class QuoteMapper {
 
   // Only immutable identity and creation metadata come from the parent quote.
   public QuoteDTO toHistorical(QuoteEntity quote, PublishedQuote published) {
-    return new QuoteDTO(quote.getId(), quote.getRequestId(), published.pricing(), published.quoteNumber(),
+    return new QuoteDTO(quote.getId(), published.type(), published.source(), published.contactChannel(),
+        published.preferredDate(), published.preferredBucket(), null, published.quoteNote(), null, null, published.pricing(), published.quoteNumber(),
         published.currency(), published.customerNote(), null, null, null, null, QuoteStatus.PUBLISHED,
         published.items(), published.validUntil(), quote.getCreatedAt(), published.snapshotAt(),
         quote.getFirstPublishedAt(), null, null, null, false, null, published.revision(),
@@ -108,24 +113,6 @@ public class QuoteMapper {
         item.quantityHundredths(), item.unit(), item.unitPriceCents(), item.lineTotalCents(),
         item.vatRateBp(), item.lineVatCents())).toList();
     return new PublicQuoteDTO(published.quoteNumber(), display, published.currency(), published.customerNote(),
-        quote.effectiveStatus(), items, published.pricing(), published.validUntil(), published.revision(), published.garage());
-  }
-
-  public QuoteItemEntity fromItemInput(Long garageId, Long quoteId, QuoteItemDTO in, int sortOrder) {
-    QuoteItemEntity quoteItem = new QuoteItemEntity();
-    quoteItem.setGarageId(garageId);
-    quoteItem.setQuoteId(quoteId);
-    quoteItem.setServiceId(in.serviceId());
-    applyItem(quoteItem, in, sortOrder);
-    return quoteItem;
-  }
-
-  public void applyItem(QuoteItemEntity quoteItem, QuoteItemDTO in, int sortOrder) {
-    quoteItem.setDescription(TextUtils.trimToNull(in.description()));
-    quoteItem.setQuantityHundredths(in.quantityHundredths());
-    quoteItem.setUnit(in.unit());
-    quoteItem.setUnitPriceCents(in.unitPriceCents());
-    quoteItem.setVatRateBp(in.vatRateBp());
-    quoteItem.setSortOrder(sortOrder);
+        published.quoteNote(), quote.effectiveStatus(), items, published.pricing(), published.validUntil(), published.revision(), published.garage());
   }
 }

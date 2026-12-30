@@ -16,7 +16,15 @@ import java.util.List;
 @JsonInclude(JsonInclude.Include.NON_NULL)
 public record QuoteDTO(
   @JsonProperty(access = JsonProperty.Access.READ_ONLY) Long id,
-  @JsonProperty(access = JsonProperty.Access.READ_ONLY) Long requestId,
+  QuoteType type,
+  IntakeSource source,
+  ContactChannel contactChannel,
+  java.time.LocalDate preferredDate,
+  BookingBucket preferredBucket,
+  String internalNote,
+  String quoteNote,
+  @JsonProperty(access = JsonProperty.Access.READ_ONLY) Instant closedAt,
+  @JsonProperty(access = JsonProperty.Access.READ_ONLY) QuoteClosedReason closedReason,
   @JsonProperty(access = JsonProperty.Access.READ_ONLY) PricingDTO pricing,
   @JsonProperty(access = JsonProperty.Access.READ_ONLY) String quoteNumber,
   @JsonProperty(access = JsonProperty.Access.READ_ONLY) String currency,
@@ -38,22 +46,22 @@ public record QuoteDTO(
   @JsonProperty(access = JsonProperty.Access.READ_ONLY) java.time.Instant deletedAt,
   @JsonProperty(access = JsonProperty.Access.READ_ONLY) Integer revision,
   @JsonProperty(access = JsonProperty.Access.READ_ONLY) GarageSnapshot garage,
-  @JsonProperty(access = JsonProperty.Access.READ_ONLY) ContactDTO customer,
-  @JsonProperty(access = JsonProperty.Access.READ_ONLY) VehicleIdentityDTO vehicle
+  @Valid ContactDTO customer,
+  @Valid VehicleIdentityDTO vehicle
 ) {
   /**
    * Only PUT may identify existing lines. Totals and catalog fields are server-managed.
    */
   public record QuoteItemDTO(
     @Positive Long id,
-    Long serviceId,
-    @NotNull @PositiveOrZero Long unitPriceCents,
+    @NotNull @Positive Long serviceId,
+    @PositiveOrZero Long unitPriceCents,
     @JsonProperty(access = JsonProperty.Access.READ_ONLY) Long lineTotalCents,
     @JsonProperty(access = JsonProperty.Access.READ_ONLY) Long lineVatCents,
-    @NotNull String description,
-    @NotNull @Positive Integer quantityHundredths,
-    @NotNull @PositiveOrZero Integer vatRateBp,
-    @NotNull ItemUnit unit,
+    @jakarta.validation.constraints.Size(max = 500) String description,
+    @Positive Integer quantityHundredths,
+    @PositiveOrZero Integer vatRateBp,
+    ItemUnit unit,
     @JsonProperty(access = JsonProperty.Access.READ_ONLY) Boolean deleted,
     @JsonProperty(access = JsonProperty.Access.READ_ONLY) java.time.Instant deletedAt,
     @JsonProperty(access = JsonProperty.Access.READ_ONLY) ServiceSnapshot serviceSnapshot

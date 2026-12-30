@@ -247,7 +247,6 @@ public class ProfileService {
     var rows = customers.lockForDeletion(g, ids);
     validateDeletionTargets(ids, rows);
     var reasons = new HashMap<Long, String>();
-    customers.idsWithRequests(g, ids).forEach(id -> reasons.put(id, "HAS_REQUESTS"));
     customers.idsWithJobs(g, ids).forEach(id -> reasons.putIfAbsent(id, "HAS_JOBS"));
     customers.idsWithEndedLinks(g, ids).forEach(id -> reasons.putIfAbsent(id, "HAS_LINK_HISTORY"));
     validateDeletionConflicts(reasons);
@@ -261,7 +260,6 @@ public class ProfileService {
     var rows = vehicles.lockForDeletion(g, ids);
     validateDeletionTargets(ids, rows);
     var reasons = new HashMap<Long, String>();
-    vehicles.idsWithRequests(g, ids).forEach(id -> reasons.put(id, "HAS_REQUESTS"));
     vehicles.idsWithJobs(g, ids).forEach(id -> reasons.putIfAbsent(id, "HAS_JOBS"));
     vehicles.idsWithEndedLinks(g, ids).forEach(id -> reasons.putIfAbsent(id, "HAS_LINK_HISTORY"));
     validateDeletionConflicts(reasons);

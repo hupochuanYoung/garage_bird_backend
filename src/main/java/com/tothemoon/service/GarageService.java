@@ -56,7 +56,10 @@ public class GarageService {
   }
 
   public PublicGarageDTO profile(long g) {
-    return gm.toPublic(publicGarage(g), hours(g), catalog.findByGarageIdAndActiveTrueAndVisibleOnlineTrueOrderBySortOrderAscIdAsc(g).stream().map(sm::toPublicDto).toList());
+    return gm.toPublic(publicGarage(g), hours(g), catalog.findByGarageIdAndActiveTrueAndVisibleOnlineTrueOrderBySortOrderAscIdAsc(g).stream()
+        .filter(service -> service.getDefaultVatRateBp() != null && (service.getDefaultPriceCents() != null
+            || service.getPricingType() == com.tothemoon.enums.PricingType.FREE))
+        .map(sm::toPublicDto).toList());
   }
 
   private List<JobEntity> booked(long g) {

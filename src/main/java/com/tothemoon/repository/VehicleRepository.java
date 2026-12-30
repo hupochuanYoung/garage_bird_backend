@@ -70,12 +70,6 @@ public interface VehicleRepository extends TenantRepository<VehicleEntity> {
   List<VehicleEntity> lockForDeletion(@Param("g") long garageId, @Param("ids") List<Long> ids);
 
   @Query(value = """
-      select distinct vehicle_id from request
-      where garage_id = :g and vehicle_id in (:ids)
-      """, nativeQuery = true)
-  List<Long> idsWithRequests(@Param("g") long garageId, @Param("ids") List<Long> ids);
-
-  @Query(value = """
       select distinct vehicle_id from job
       where garage_id = :g and vehicle_id in (:ids)
       """, nativeQuery = true)

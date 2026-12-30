@@ -6,7 +6,6 @@ import com.tothemoon.entity.GarageEntity;
 import com.tothemoon.entity.JobEntity;
 import com.tothemoon.entity.JobItemEntity;
 import com.tothemoon.entity.QuoteEntity;
-import com.tothemoon.entity.RequestEntity;
 import com.tothemoon.enums.JobStage;
 import com.tothemoon.enums.JobItemStatus;
 import com.tothemoon.entity.VehicleEntity;
@@ -21,15 +20,13 @@ import com.tothemoon.enums.BookingBucket;
 import com.tothemoon.dto.job.JobStageDTO;
 import com.tothemoon.repository.JobStatusChangeRepository;
 import com.tothemoon.enums.QuoteStatus;
-import com.tothemoon.enums.RequestStatus;
-import com.tothemoon.enums.RequestType;
+import com.tothemoon.enums.QuoteType;
 import com.tothemoon.repository.GarageRepository;
 import com.tothemoon.repository.JobRepository;
 import com.tothemoon.repository.JobItemRepository;
 import com.tothemoon.mapper.JobMapper;
 import com.tothemoon.mapper.SnapshotMapper;
 import com.tothemoon.repository.QuoteRepository;
-import com.tothemoon.repository.RequestRepository;
 import com.tothemoon.service.JobService;
 import junit.framework.TestCase;
 
@@ -44,7 +41,6 @@ public class DashboardTest extends TestCase {
   private static final long GARAGE_ID = 7L;
   private final GarageEntity garage = new GarageEntity();
   private final List<JobEntity> jobs = new ArrayList<>();
-  private final List<RequestEntity> requests = new ArrayList<>();
   private final List<QuoteEntity> quotes = new ArrayList<>();
   private final List<JobItemEntity> lines = new ArrayList<>();
   private final VehicleEntity vehicle = new VehicleEntity();
@@ -57,7 +53,7 @@ public class DashboardTest extends TestCase {
     garage.setTimezone("Europe/Dublin");
     service = new JobService(repository(GarageRepository.class), repository(JobRepository.class),
       repository(JobItemRepository.class), repository(JobStatusChangeRepository.class), null,
-      repository(VehicleRepository.class), repository(GarageServiceRepository.class), repository(RequestRepository.class), null,
+      repository(VehicleRepository.class), repository(GarageServiceRepository.class),
       repository(QuoteRepository.class), null, null, null, new JobMapper(new SnapshotMapper()), null, null, null);
   }
 
@@ -99,7 +95,6 @@ public class DashboardTest extends TestCase {
         if (type == GarageRepository.class && method.getName().equals("getOrThrow")) return garage;
         if (method.getName().equals("findAllByGarageIdOrderByIdAsc")) {
           if (type == JobRepository.class) return jobs;
-          if (type == RequestRepository.class) return requests;
           if (type == QuoteRepository.class) return quotes;
         }
         throw new AssertionError(method);
@@ -115,19 +110,11 @@ public class DashboardTest extends TestCase {
     return job;
   }
 
-  private void request(long id, RequestType type, RequestStatus status) {
-    var request = new RequestEntity();
-    request.setId(id);
-    request.setGarageId(GARAGE_ID);
-    request.setType(type);
-    request.setStatus(status);
-    requests.add(request);
-  }
-
-  private void quote(long requestId, QuoteStatus status, Instant expiry) {
+  private void quote(long id, QuoteStatus status, Instant expiry) {
     var quote = new QuoteEntity();
     quote.setGarageId(GARAGE_ID);
-    quote.setRequestId(requestId);
+    quote.setId(id);
+    quote.setType(QuoteType.QUOTE);
     quote.setStatus(status);
     quote.setValidUntil(expiry);
     quotes.add(quote);
@@ -495,14 +482,13 @@ public class DashboardTest extends TestCase {
     assertEquals(1, after.inProgressCount());
   }
 
-  public void testRequestAndQuoteFollowUpCountsKeepTheirBusinessMeaning() {
+  public void testQuoteFollowUpCountsKeepTheirBusinessMeaning() {
     var future = Instant.now().plusSeconds(86400);
     var past = Instant.now().minusSeconds(86400);
-    request(1, RequestType.BOOKING, RequestStatus.PENDING);
-    request(2, RequestType.QUOTE, RequestStatus.PENDING);
-    request(3, RequestType.QUOTE, RequestStatus.PENDING);
+    quote(1, QuoteStatus.PENDING, null);
+    quotes.get(0).setType(QuoteType.BOOKING);
+    quote(2, QuoteStatus.PENDING, null);
     quote(3, QuoteStatus.DRAFT, future);
-    for (long id = 4; id <= 11; id++) request(id, RequestType.QUOTE, RequestStatus.AWAITING_CUSTOMER);
     quote(4, QuoteStatus.PUBLISHED, future);
     quote(5, QuoteStatus.PUBLISHED, past);
     quote(6, QuoteStatus.DECLINED, future);
@@ -510,13 +496,10 @@ public class DashboardTest extends TestCase {
     quote(8, QuoteStatus.ACCEPTED, future);
     quote(9, QuoteStatus.ACCEPTED, past); // Accepted prices survive link expiry.
     quote(10, QuoteStatus.ACCEPTED, future);
-    job(JobStage.CANCELLED, null).setRequestId(10L); // Even a cancelled job means already converted.
+    job(JobStage.CANCELLED, null).setQuoteId(10L); // Even a cancelled job means already converted.
     quote(11, QuoteStatus.PUBLISHED, future);
-    job(JobStage.COLLECTED, null).setRequestId(11L);
-    request(12, RequestType.BOOKING, RequestStatus.CLOSED);
-    quote(12, QuoteStatus.PUBLISHED, future);
-    request(13, RequestType.QUOTE, RequestStatus.CONVERTED);
-    quote(13, QuoteStatus.ACCEPTED, future);
+    job(JobStage.COLLECTED, null).setQuoteId(11L);
+    quote(12, QuoteStatus.CLOSED, null);
 
     assertEquals(new DashboardDTO(1, 2, 1, 2, 0, 0, 0, 0, 0, 0, 0), service.dashboard(GARAGE_ID));
   }

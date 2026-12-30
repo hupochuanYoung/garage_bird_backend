@@ -1,6 +1,7 @@
 package com.tothemoon.mapper;
 
 import com.tothemoon.dto.job.JobDTO;
+import com.tothemoon.dto.quote.QuoteDTO.QuoteItemDTO;
 import com.tothemoon.dto.job.JobDTO.JobItemDTO;
 import com.tothemoon.dto.job.JobDTO.JobStatusChangeDTO;
 import com.tothemoon.entity.GarageServiceEntity;
@@ -31,6 +32,22 @@ public class JobMapper {
 
   public JobStatusChangeDTO toStatusChangeDto(JobStatusChangeEntity c) {
     return new JobStatusChangeDTO(c.getId(), c.getFromStage(), c.getToStage(), c.getChangedAt(), c.getChangedBy(), c.getNote());
+  }
+
+  public JobItemEntity fromPublishedItem(Long garageId, Long jobId, QuoteItemDTO sourceItem, int sortOrder) {
+    var jobItem = new JobItemEntity();
+    jobItem.setGarageId(garageId);
+    jobItem.setJobId(jobId);
+    jobItem.setQuoteItemId(sourceItem.id());
+    jobItem.setServiceId(sourceItem.serviceId());
+    jobItem.setDescription(sourceItem.description());
+    jobItem.setServiceSnapshot(QuoteMapper.serviceSnapshot(sourceItem));
+    jobItem.setQuantityHundredths(sourceItem.quantityHundredths());
+    jobItem.setUnit(sourceItem.unit());
+    jobItem.setUnitPriceCents(sourceItem.unitPriceCents());
+    jobItem.setVatRateBp(sourceItem.vatRateBp());
+    jobItem.setSortOrder(sortOrder);
+    return jobItem;
   }
 
   public JobItemEntity fromItemInput(Long garageId, Long jobId, JobItemDTO in, int sortOrder) {
@@ -68,7 +85,7 @@ public class JobMapper {
     List<JobItemEntity> live = items.stream().filter(i -> i.getStatus() != JobItemStatus.CANCELLED).toList();
     var lines = detail ? IntStream.range(0, items.size())
       .mapToObj(index -> toItemDto(items.get(index), pricing.lines().get(index))).toList() : null;
-    return new JobDTO(j.getId(), j.getRequestId(), j.getQuoteId(), j.getQuotedRevision(), j.getCustomerId(), j.getVehicleId(), PricingMapper.job(pricing, detail), j.getFinalPriceCents(), j.getJobNumber(), serviceSummary(live), j.getCurrency(), j.getCustomerNote(), detail ? j.getInternalNote() : null, j.getCancellationReason(), snapshots.toCustomerDto(j.getCustomerSnapshot()), snapshots.toVehicleDto(j.getVehicleSnapshot()), j.getStage(), j.getScheduledDate(), j.getScheduledBucket(), j.getEstimatedMinutes(), j.getOdometerValue(), j.getOdometerUnit(), j.getItemsVersion(), lines, detail ? timeline.stream().map(this::toStatusChangeDto).toList() : null, j.getDeletedAt() != null, j.getDeletedAt());
+    return new JobDTO(j.getId(), j.getQuoteId(), j.getQuotedRevision(), j.getCustomerId(), j.getVehicleId(), PricingMapper.job(pricing, detail), j.getFinalPriceCents(), j.getJobNumber(), serviceSummary(live), j.getCurrency(), j.getCustomerNote(), detail ? j.getInternalNote() : null, j.getCancellationReason(), snapshots.toCustomerDto(j.getCustomerSnapshot()), snapshots.toVehicleDto(j.getVehicleSnapshot()), j.getStage(), j.getScheduledDate(), j.getScheduledBucket(), j.getEstimatedMinutes(), j.getOdometerValue(), j.getOdometerUnit(), j.getItemsVersion(), lines, detail ? timeline.stream().map(this::toStatusChangeDto).toList() : null, j.getDeletedAt() != null, j.getDeletedAt());
   }
 
   private String serviceSummary(List<JobItemEntity> live) {

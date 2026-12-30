@@ -45,8 +45,6 @@ public class JobService {
   private final CustomerRepository customers;
   private final VehicleRepository vehicles;
   private final GarageServiceRepository catalog;
-  private final RequestRepository requests;
-  private final RequestItemRepository requestItems;
   private final QuoteRepository quotes;
   private final QuoteItemRepository quoteItems;
   private final GarageService gs;
@@ -56,7 +54,7 @@ public class JobService {
   private final VehicleMapper vm;
   private final ObjectMapper om;
 
-  public JobService(GarageRepository garages, JobRepository jobs, JobItemRepository jobItems, JobStatusChangeRepository changes, CustomerRepository customers, VehicleRepository vehicles, GarageServiceRepository catalog, RequestRepository requests, RequestItemRepository requestItems, QuoteRepository quotes, QuoteItemRepository quoteItems, GarageService gs, ProfileService profiles, JobMapper jm, CustomerMapper cm, VehicleMapper vm, ObjectMapper om) {
+  public JobService(GarageRepository garages, JobRepository jobs, JobItemRepository jobItems, JobStatusChangeRepository changes, CustomerRepository customers, VehicleRepository vehicles, GarageServiceRepository catalog, QuoteRepository quotes, QuoteItemRepository quoteItems, GarageService gs, ProfileService profiles, JobMapper jm, CustomerMapper cm, VehicleMapper vm, ObjectMapper om) {
     this.garages = garages;
     this.jobs = jobs;
     this.jobItems = jobItems;
@@ -64,8 +62,6 @@ public class JobService {
     this.customers = customers;
     this.vehicles = vehicles;
     this.catalog = catalog;
-    this.requests = requests;
-    this.requestItems = requestItems;
     this.quotes = quotes;
     this.quoteItems = quoteItems;
     this.gs = gs;
@@ -245,18 +241,18 @@ public class JobService {
     GarageEntity garage = garages.lockOrThrow(g);
     String fingerprint;
     try {
-      fingerprint = RequestQuoteService.hash(om.writeValueAsString(in));
+      fingerprint = QuoteService.hash(om.writeValueAsString(in));
     } catch (Exception e) {
       throw new IllegalArgumentException("Invalid job input");
     }
-    String effectiveKey = key == null && in.requestId() != null ? "request:" + in.requestId() : key;
+    String effectiveKey = key == null && in.acceptedQuoteId() != null ? "quote:" + in.acceptedQuoteId() : key;
     if (effectiveKey != null && jobs.wasDeleted(g, effectiveKey)) {
       throw new BusinessConflict("JOB_DELETED", "This booking was deleted");
     }
-    if (in.requestId() != null) {
-      var existing = jobs.findByGarageIdAndRequestId(g, in.requestId());
+    if (in.acceptedQuoteId() != null) {
+      var existing = jobs.findByGarageIdAndQuoteId(g, in.acceptedQuoteId());
       if (existing.isPresent()) {
-        conflict(Objects.equals(existing.get().getCreationFingerprint(), fingerprint), "Request already converted");
+        conflict(Objects.equals(existing.get().getCreationFingerprint(), fingerprint), "Quote already converted");
         return new Creation(map(existing.get(), true), false);
       }
     } else require(key != null && !key.isBlank() && key.length() <= 128, "Idempotency-Key required");
@@ -264,29 +260,22 @@ public class JobService {
       require(!effectiveKey.isBlank() && effectiveKey.length() <= 128, "Invalid Idempotency-Key");
       var existing = jobs.findByGarageIdAndIdempotencyKey(g, effectiveKey);
       if (existing.isPresent()) {
-        conflict(Objects.equals(existing.get().getRequestId(), in.requestId()) && fingerprint.equals(existing.get().getCreationFingerprint()), "Idempotency-Key reused with different input");
+        conflict(Objects.equals(existing.get().getQuoteId(), in.acceptedQuoteId()) && fingerprint.equals(existing.get().getCreationFingerprint()), "Idempotency-Key reused with different input");
         return new Creation(map(existing.get(), true), false);
       }
     }
     boolean booking = in.mode() == JobCreateMode.BOOKING;
     require(booking || in.mode() == JobCreateMode.WALK_IN, "Invalid job mode");
-    require(booking || in.requestId() == null && in.acceptedQuoteId() == null && in.scheduledDate() == null && in.scheduledBucket() == null, "Walk-in cannot carry booking fields");
+    require(booking || in.acceptedQuoteId() == null && in.scheduledDate() == null && in.scheduledBucket() == null, "Walk-in cannot carry booking fields");
     boolean over = yes(in.allowOverCapacity());
     require(!over || overPermission, "Over-capacity requires administrator");
     if (booking) gs.checkBooking(garage, in.scheduledDate(), in.scheduledBucket(), null, over, in.overCapacityReason());
     require((in.customerId() == null) == (in.newCustomer() != null) && (in.vehicleId() == null) == (in.newVehicle() != null), "Select or create a customer and vehicle");
-    RequestEntity requestEntity = in.requestId() == null ? null : requests.getOrThrow(g, in.requestId());
     QuoteEntity acceptedQuote = in.acceptedQuoteId() == null ? null : quotes.getOrThrow(g, in.acceptedQuoteId());
-    if (requestEntity != null) {
-      conflict(requestEntity.isOpen(), "Request not open");
-      if (acceptedQuote == null)
-        conflict(!quotes.existsByGarageIdAndRequestIdAndStatus(g, requestEntity.getId(), QuoteStatus.ACCEPTED), "Use accepted quote");
-      require(in.items() == null || in.items().isEmpty(), "Converted request items are copied");
-    }
-    if (acceptedQuote != null)
-      conflict(requestEntity != null && Objects.equals(requestEntity.getId(), acceptedQuote.getRequestId()) && acceptedQuote.getStatus() == QuoteStatus.ACCEPTED, "Accepted quote mismatch");
     QuoteMapper.PublishedQuote published = null;
     if (acceptedQuote != null) {
+      require(in.items() == null || in.items().isEmpty(), "Accepted lines are copied");
+      conflict(acceptedQuote.getStatus() == QuoteStatus.ACCEPTED, "Quote has not been accepted");
       var version = quotes.revision(g, acceptedQuote.getId(), acceptedQuote.getRevision())
           .orElseThrow(() -> new ResponseStatusException(CONFLICT, "Missing accepted revision"));
       published = QuoteMapper.restore(version);
@@ -320,14 +309,13 @@ public class JobService {
     job.setGarageId(g);
     job.setCustomerId(customer.getId());
     job.setVehicleId(vehicle.getId());
-    job.setRequestId(requestEntity == null ? null : requestEntity.getId());
     job.setQuoteId(acceptedQuote == null ? null : acceptedQuote.getId());
     job.setQuotedRevision(acceptedQuote == null ? null : acceptedQuote.getRevision());
     job.setCustomerSnapshot(cm.toSnapshot(customer, Instant.now()));
     job.setVehicleSnapshot(vm.toSnapshot(vehicle, Instant.now()));
     job.setJobNumber(String.format(Locale.ROOT, "J-%04d", garage.getLastJobSequence() + 1));
     garage.setLastJobSequence(garage.getLastJobSequence() + 1);
-    job.setSource(requestEntity != null ? requestEntity.getSource() : booking ? RequestSource.PHONE : RequestSource.WALK_IN);
+    job.setSource(acceptedQuote != null ? acceptedQuote.getSource() : booking ? IntakeSource.PHONE : IntakeSource.WALK_IN);
     job.setStage(booking ? JobStage.BOOKED : JobStage.IN_PROGRESS);
     job.setScheduledDate(in.scheduledDate());
     job.setScheduledBucket(in.scheduledBucket());
@@ -342,45 +330,7 @@ public class JobService {
     int order = 0;
     if (published != null) {
       for (var sourceItem : published.items()) {
-        var jobItem = new JobItemEntity();
-        jobItem.setGarageId(g);
-        jobItem.setJobId(job.getId());
-        jobItem.setQuoteItemId(sourceItem.id());
-        jobItem.setServiceId(sourceItem.serviceId());
-        jobItem.setDescription(sourceItem.description());
-        jobItem.setServiceSnapshot(QuoteMapper.serviceSnapshot(sourceItem));
-        jobItem.setQuantityHundredths(sourceItem.quantityHundredths());
-        jobItem.setUnit(sourceItem.unit());
-        jobItem.setUnitPriceCents(sourceItem.unitPriceCents());
-        jobItem.setVatRateBp(sourceItem.vatRateBp());
-        jobItem.setSortOrder(order++);
-        jobItems.saveAndFlush(jobItem);
-      }
-    } else if (requestEntity != null) {
-      for (var sourceItem : requestItems.findByGarageIdAndRequestIdOrderBySortOrderAscIdAsc(g, requestEntity.getId())) {
-        var jobItem = new JobItemEntity();
-        jobItem.setGarageId(g);
-        jobItem.setJobId(job.getId());
-        jobItem.setServiceId(sourceItem.getServiceId());
-        jobItem.setDescription(sourceItem.getDescription());
-        if (sourceItem.getServiceSnapshot() != null) {
-          jobItem.setServiceSnapshot(new LinkedHashMap<>(sourceItem.getServiceSnapshot()));
-        }
-        jobItem.setQuantityHundredths(sourceItem.getQuantityHundredths());
-        jobItem.setSortOrder(order++);
-        if (sourceItem.getServiceId() != null) {
-          var svc = catalog.getOrThrow(g, sourceItem.getServiceId());
-          jm.applyServiceDefaults(jobItem, svc, PricingCalculator.cataloguePrice(svc.getPricingType(), svc.getDefaultPriceCents()));
-        }
-        if (sourceItem.getUnit() != null) jobItem.setUnit(sourceItem.getUnit());
-        jobItems.saveAndFlush(jobItem);
-      }
-      if (order == 0 && requestEntity.getCustomerNote() != null) {
-        var jobItem = new JobItemEntity();
-        jobItem.setGarageId(g);
-        jobItem.setJobId(job.getId());
-        jobItem.setDescription(requestEntity.getCustomerNote());
-        jobItem.setSortOrder(order++);
+        var jobItem = jm.fromPublishedItem(g, job.getId(), sourceItem, order++);
         jobItems.saveAndFlush(jobItem);
       }
     } else {
@@ -393,14 +343,6 @@ public class JobService {
       }
     }
     recordOdometer(job, in.odometerValue(), in.odometerUnit());
-    if (requestEntity != null) {
-      requestEntity.setCustomerId(customer.getId());
-      requestEntity.setVehicleId(vehicle.getId());
-      quotes.findByGarageIdAndRequestId(g, requestEntity.getId())
-        .filter(quote -> quote.getStatus() == QuoteStatus.DRAFT || quote.getStatus() == QuoteStatus.PUBLISHED)
-        .ifPresent(quote -> quote.cancel("CONVERTED"));
-      requestEntity.setStatus(RequestStatus.CONVERTED);
-    }
     log(job, null, job.getStage(), actor, over ? in.overCapacityReason() : null);
     return new Creation(map(job, true), true);
   }
@@ -587,27 +529,21 @@ public class JobService {
   public DashboardDTO dashboard(long g) {
     var garage = garages.getOrThrow(g);
     var today = LocalDate.now(ZoneId.of(garage.getTimezone()));
-    var rs = requests.findAllByGarageIdOrderByIdAsc(g);
     var qs = quotes.findAllByGarageIdOrderByIdAsc(g);
     var js = jobs.findAllByGarageIdOrderByIdAsc(g);
     var appointments = js.stream().filter(j -> j.getScheduledDate() != null
       && j.getStage() != JobStage.CANCELLED).toList();
     var booked = js.stream().filter(j -> j.getStage() == JobStage.BOOKED && j.getScheduledDate() != null).toList();
     var converted = new HashSet<Long>();
-    for (var job : js) if (job.getRequestId() != null) converted.add(job.getRequestId());
-    var accepted = new HashSet<Long>();
-    var published = new HashSet<Long>();
-    for (var quote : qs) {
-      if (quote.getStatus() == QuoteStatus.ACCEPTED) accepted.add(quote.getRequestId());
-      if (quote.effectiveStatus() == QuoteStatus.PUBLISHED) published.add(quote.getRequestId());
-    }
-    var waiting = rs.stream().filter(r -> r.getStatus() == RequestStatus.AWAITING_CUSTOMER
-      && !converted.contains(r.getId())).toList();
+    for (var job : js) if (job.getQuoteId() != null) converted.add(job.getQuoteId());
+    var waiting = qs.stream().filter(quote -> !converted.contains(quote.getId())).toList();
+    var pending = waiting.stream().filter(quote -> quote.getStatus() == QuoteStatus.PENDING
+        || quote.getStatus() == QuoteStatus.DRAFT).toList();
     return new DashboardDTO(
-      (int) rs.stream().filter(r -> r.getType() == RequestType.BOOKING && r.getStatus() == RequestStatus.PENDING).count(),
-      (int) rs.stream().filter(r -> r.getType() == RequestType.QUOTE && r.getStatus() == RequestStatus.PENDING).count(),
-      (int) waiting.stream().filter(r -> published.contains(r.getId())).count(),
-      (int) waiting.stream().filter(r -> accepted.contains(r.getId())).count(),
+      (int) pending.stream().filter(quote -> quote.getType() == QuoteType.BOOKING).count(),
+      (int) pending.stream().filter(quote -> quote.getType() == QuoteType.QUOTE).count(),
+      (int) waiting.stream().filter(quote -> quote.effectiveStatus() == QuoteStatus.PUBLISHED).count(),
+      (int) waiting.stream().filter(quote -> quote.getStatus() == QuoteStatus.ACCEPTED).count(),
       (int) appointments.stream().filter(j -> today.equals(j.getScheduledDate())).count(),
       (int) appointments.stream().filter(j -> today.plusDays(1).equals(j.getScheduledDate())).count(),
       (int) booked.stream().filter(j -> !j.getScheduledDate().isAfter(today)).count(),
@@ -632,7 +568,7 @@ public class JobService {
     var initial = new HashSet<>(jobs.idsWithOnlyInitialBooking(g, ids));
     var touched = new HashSet<>(jobs.idsWithNonPendingItems(g, ids));
     for (var job : rows) {
-      if (job.getStage() != JobStage.BOOKED || job.getRequestId() != null || job.getQuoteId() != null
+      if (job.getStage() != JobStage.BOOKED || job.getQuoteId() != null
           || job.getIdempotencyKey() == null || job.getFinalPriceCents() != null) {
         reasons.put(job.getId(), "INVALID_STATE");
       } else if (!initial.contains(job.getId()) || touched.contains(job.getId())) {
