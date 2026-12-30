@@ -73,30 +73,30 @@ public class VehicleMapper {
    * Full vehicle snapshot for JOB.vehicle_snapshot_json (spec section 8). Internal use only.
    */
   public Map<String, Object> toSnapshotJson(VehicleEntity vehicle, Instant snapshotAt) {
-    Map<String, Object> m = new LinkedHashMap<>();
-    m.put("schema_version", 1);
-    m.put("snapshot_at", snapshotAt.toString());
-    m.put("id", vehicle.getId());
-    m.put("garage_id", vehicle.getGarageId());
-    m.put("reg_number", vehicle.getRegNumber());
-    m.put("reg_number_normalized", vehicle.getRegNumberNormalized());
-    m.put("reg_country", vehicle.getRegCountry());
-    m.put("vin", vehicle.getVin());
-    m.put("make", vehicle.getMake());
-    m.put("model", vehicle.getModel());
-    m.put("variant", vehicle.getVariant());
-    m.put("year", vehicle.getYear());
-    m.put("fuel_type", vehicle.getFuelType() == null ? null : vehicle.getFuelType().name());
-    m.put("engine_size_cc", vehicle.getEngineSizeCc());
-    m.put("transmission", vehicle.getTransmission() == null ? null : vehicle.getTransmission().name());
-    m.put("color", vehicle.getColor());
-    m.put("last_odometer_value", vehicle.getLastOdometerValue());
-    m.put("last_odometer_unit", vehicle.getLastOdometerUnit() == null ? null : vehicle.getLastOdometerUnit().name());
-    m.put("nct_due_date", vehicle.getNctDueDate() == null ? null : vehicle.getNctDueDate().toString());
-    m.put("last_service_date", vehicle.getLastServiceDate() == null ? null : vehicle.getLastServiceDate().toString());
-    m.put("internal_note", vehicle.getInternalNote());
-    m.put("created_at", vehicle.getCreatedAt() == null ? null : vehicle.getCreatedAt().toString());
-    m.put("updated_at", vehicle.getUpdatedAt() == null ? null : vehicle.getUpdatedAt().toString());
-    return m;
+    Map<String, Object> snapshot = new LinkedHashMap<>();
+    snapshot.put("schema_version", 1);
+    snapshot.put("snapshot_at", snapshotAt.toString());
+    snapshot.put("id", vehicle.getId());
+    snapshot.put("garage_id", vehicle.getGarageId());
+    snapshot.put("reg_number", vehicle.getRegNumber());
+    snapshot.put("reg_number_normalized", vehicle.getRegNumberNormalized());
+    snapshot.put("reg_country", vehicle.getRegCountry());
+    snapshot.put("vin", vehicle.getVin());
+    snapshot.put("make", vehicle.getMake());
+    snapshot.put("model", vehicle.getModel());
+    snapshot.put("variant", vehicle.getVariant());
+    snapshot.put("year", vehicle.getYear());
+    snapshot.put("fuel_type", vehicle.getFuelType() == null ? null : vehicle.getFuelType().name());
+    snapshot.put("engine_size_cc", vehicle.getEngineSizeCc());
+    snapshot.put("transmission", vehicle.getTransmission() == null ? null : vehicle.getTransmission().name());
+    snapshot.put("color", vehicle.getColor());
+    snapshot.put("last_odometer_value", vehicle.getLastOdometerValue());
+    snapshot.put("last_odometer_unit", vehicle.getLastOdometerUnit() == null ? null : vehicle.getLastOdometerUnit().name());
+    snapshot.put("nct_due_date", vehicle.getNctDueDate() == null ? null : vehicle.getNctDueDate().toString());
+    snapshot.put("last_service_date", vehicle.getLastServiceDate() == null ? null : vehicle.getLastServiceDate().toString());
+    snapshot.put("internal_note", vehicle.getInternalNote());
+    snapshot.put("created_at", vehicle.getCreatedAt() == null ? null : vehicle.getCreatedAt().toString());
+    snapshot.put("updated_at", vehicle.getUpdatedAt() == null ? null : vehicle.getUpdatedAt().toString());
+    return snapshot;
   }
 }

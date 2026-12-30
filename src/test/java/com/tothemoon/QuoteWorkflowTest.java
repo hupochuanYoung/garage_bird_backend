@@ -16,6 +16,10 @@ import java.time.Instant;
 import java.util.*;
 
 public class QuoteWorkflowTest extends TestCase {
+  private final GarageEntity garage = new GarageEntity();
+  private final List<String> versions = new ArrayList<>();
+  private boolean creating;
+  private QuoteEntity created;
   private final RequestEntity request = new RequestEntity();
   private final QuoteEntity quote = new QuoteEntity();
   private final List<QuoteItemEntity> lines = new ArrayList<>();
@@ -46,24 +50,59 @@ public class QuoteWorkflowTest extends TestCase {
           assertEquals(before, args[args.length - 2]);
           yield org.springframework.data.domain.Page.empty((org.springframework.data.domain.Pageable) args[args.length - 1]);
         }
-        case "lockOrThrow" -> new GarageEntity();
+        case "lockOrThrow" -> garage;
+        case "findForUpdate" -> Optional.of(type == RequestRepository.class ? request : (created == null ? quote : created));
+        case "idsWithRevisions" -> versions.isEmpty() ? List.of() : List.of(3L);
+        case "appendRevision" -> {
+          versions.add((String) args[2]);
+          yield 1;
+        }
+        case "revision" -> {
+          int revision = (int) args[2];
+          if (revision < 1 || revision > versions.size()) yield Optional.empty();
+          yield Optional.of(row(revision));
+        }
+        case "findGarageIdByPublicTokenHash" -> Optional.of(1L);
+        case "findByPublicTokenHash" -> Optional.of(quote);
         case "lockForDeletion" -> {
           assertEquals(1L, args[0]);
           yield type == RequestRepository.class ? List.of(request) : deletionRows;
         }
         case "findByGarageIdAndRequestIdIn" -> deletionRows;
         case "idsWithJobs", "idsWithJobItems" -> List.of();
-        case "getOrThrow" -> type == RequestRepository.class ? request : quote;
-        case "findByGarageIdAndRequestId" -> Optional.of(quote);
+        case "getOrThrow" -> type == RequestRepository.class ? request : (created == null ? quote : created);
+        case "findByGarageIdAndRequestId" -> creating ? Optional.empty() : Optional.of(quote);
         case "existsByGarageIdAndRequestId" -> false;
         case "findByGarageIdAndQuoteIdOrderBySortOrderAscIdAsc" -> lines.stream().filter(line -> line.getDeletedAt() == null).toList();
-        case "preservePublished" -> 1;
-        case "saveAndFlush" -> { lines.add((QuoteItemEntity) args[0]); yield args[0]; }
+        case "saveAndFlush" -> {
+          if (args[0] instanceof QuoteEntity saved) {
+            assertNotNull(saved.getGarageSnapshotJson());
+            assertNotNull(saved.getCustomerSnapshotJson());
+            assertNotNull(saved.getVehicleSnapshotJson());
+            saved.setId(3L);
+            created = saved;
+          } else {
+            var line = (QuoteItemEntity) args[0];
+            line.setId(10L + lines.size());
+            lines.add(line);
+          }
+          yield args[0];
+        }
         default -> throw new AssertionError(method);
       }));
   }
 
   protected void setUp() throws Exception {
+    garage.setId(1L);
+    garage.setActive(true);
+    garage.setCurrency("EUR");
+    garage.setAddressLine1("Original");
+    request.setCustomerSnapshotJson(new HashMap<>(Map.of("name", "Customer")));
+    request.setVehicleSnapshotJson(new HashMap<>(Map.of("make", "Car")));
+    quote.setGarageSnapshotJson(Map.of("address_line1", "Original"));
+    quote.setCustomerSnapshotJson(Map.of("name", "Customer"));
+    quote.setVehicleSnapshotJson(Map.of("make", "Car"));
+    quote.setCurrency("EUR");
     request.setId(2L);
     request.setStatus(RequestStatus.AWAITING_CUSTOMER);
     quote.setGarageId(1L);
@@ -72,7 +111,9 @@ public class QuoteWorkflowTest extends TestCase {
     quote.setQuoteNumber("Q-3");
     quote.setStatus(QuoteStatus.PUBLISHED);
     quote.setPublicTokenHash("old");
-    lines.add(new QuoteItemEntity());
+    var original = new QuoteItemEntity();
+    original.setId(10L);
+    lines.add(original);
     var mapper = new ObjectMapper().findAndRegisterModules();
     service = serviceFor("https://garage.example");
     edit = mapper.readValue("""
@@ -85,6 +126,147 @@ public class QuoteWorkflowTest extends TestCase {
     return new RequestQuoteService(repository(GarageRepository.class), repository(RequestRepository.class),
       null, repository(QuoteRepository.class), repository(QuoteItemRepository.class),
       repository(JobRepository.class), null, null, new QuoteMapper(), new ObjectMapper(), origin);
+  }
+
+  private QuoteRepository.RevisionRow row(int number) {
+    var published = QuoteMapper.restore(versions.get(number - 1));
+    return new QuoteRepository.RevisionRow() {
+      public Long getQuoteId() { return 3L; }
+      public String getQuoteNumber() { return published.quoteNumber(); }
+      public Integer getRevision() { return number; }
+      public String getCurrency() { return published.currency(); }
+      public Long getSubtotalCents() { return published.pricing().subtotalCents(); }
+      public Long getVatTotalCents() { return published.pricing().vatTotalCents(); }
+      public Long getTotalCents() { return published.pricing().totalCents(); }
+      public Long getPreviousTotalCents() {
+        return number == 1 ? null : QuoteMapper.restore(versions.get(number - 2)).pricing().totalCents();
+      }
+      public Instant getPublishedAt() { return published.snapshotAt(); }
+      public String getPayload() { return versions.get(number - 1); }
+    };
+  }
+
+  public void testCreateCapturesBeforeInsertWithoutProfileIds() {
+    creating = true;
+    lines.clear();
+    var draft = service.createQuote(1, 2, edit, false);
+    request.getCustomerSnapshotJson().put("name", "Changed");
+    request.getVehicleSnapshotJson().put("make", "Changed");
+    garage.setAddressLine1("Changed");
+    assertEquals(Integer.valueOf(0), draft.revision());
+    assertEquals("Original", created.getGarageSnapshotJson().get("address_line1"));
+    assertEquals("Customer", created.getCustomerSnapshotJson().get("name"));
+    assertEquals("Car", created.getVehicleSnapshotJson().get("make"));
+    assertTrue(versions.isEmpty());
+    var published = service.action(1, 3, new QuoteActionDTO(QuoteAction.PUBLISH, null, null, null), "staff");
+    assertEquals(draft.garage(), published.garage());
+    assertEquals(draft.customer(), published.customer());
+    assertEquals(draft.vehicle(), published.vehicle());
+    assertEquals(draft.pricing(), service.revision(1, 3, 1).pricing());
+  }
+
+  public void testEditingAndRepublishingRetainsOriginalHistory() {
+    var first = service.updateQuote(1, 3, edit, true);
+    var publish = new QuoteActionDTO(QuoteAction.PUBLISH, null, null, null);
+    service.action(1, 3, publish, "staff");
+    service.action(1, 3, new QuoteActionDTO(QuoteAction.REISSUE_LINK, null, null, null), "staff");
+    assertEquals(1, versions.size());
+    assertFalse(versions.get(0).contains("share_url"));
+    garage.setAddressLine1("Changed");
+    var draft = service.updateQuote(1, 3, first, false);
+    service.updateQuote(1, 3, draft, false);
+    assertEquals(1, versions.size());
+    assertEquals(2, lines.size());
+    assertEquals(first.items().get(0).id(), draft.items().get(0).id());
+    var second = service.action(1, 3, publish, "staff");
+    assertEquals(Integer.valueOf(2), second.revision());
+    assertEquals("Original", second.garage().addressLine1());
+    assertNull(service.revision(1, 3, 1).summary().previousTotalCents());
+    assertEquals(Long.valueOf(0), service.revision(1, 3, 2).summary().priceDifferenceCents());
+    lines.get(1).setDescription("Changed after publishing");
+    var token = second.shareUrl().substring(second.shareUrl().lastIndexOf('/') + 1);
+    assertEquals("Brake discs", service.publicQuote(token, null).items().get(0).description());
+    assertEquals(first.items(), service.revision(1, 3, 1).items());
+  }
+
+  public void testPriceDecreaseAndLinkRotation() throws Exception {
+    var first = service.updateQuote(1, 3, edit, true);
+    var mapper = new ObjectMapper().findAndRegisterModules();
+    var adjusted = mapper.readValue("""
+      {"items":[{"id":%d,"description":"Brake discs","unitPriceCents":5150,"quantityHundredths":200,
+      "unit":"JOB","vatRateBp":2300}],"validUntil":"%s"}
+      """.formatted(first.items().get(0).id(), edit.validUntil()), QuoteDTO.class);
+    service.updateQuote(1, 3, adjusted, true);
+    assertEquals(Long.valueOf(-2000), service.revision(1, 3, 2).summary().priceDifferenceCents());
+    assertEquals(Long.valueOf(12300), service.revision(1, 3, 1).pricing().totalCents());
+    try {
+      service.publicQuote(first.shareUrl().substring(first.shareUrl().lastIndexOf('/') + 1), true);
+      fail();
+    } catch (ResponseStatusException expected) { assertEquals(404, expected.getStatusCode().value()); }
+    assertEquals(QuoteStatus.PUBLISHED, quote.getStatus());
+  }
+
+  public void testItemOwnershipAndCatalogSnapshot() throws Exception {
+    var existing = lines.get(0);
+    existing.setServiceId(9L);
+    existing.setServiceName("Original service");
+    existing.setServiceCategory("BRAKES");
+    existing.setUnit(ItemUnit.JOB);
+    var mapper = new ObjectMapper().findAndRegisterModules();
+    String line = """
+      {"id":10,"serviceId":9,"serviceName":"Forged","unit":"JOB","quantityHundredths":100,
+       "description":"Pads","unitPriceCents":5000,"vatRateBp":2300}
+      """;
+    var update = mapper.readValue("{\"items\":[" + line + "]}", QuoteDTO.class);
+    assertNull(update.items().get(0).serviceName());
+    var result = service.updateQuote(1, 3, update, false);
+    assertEquals("Original service", result.items().get(0).serviceName());
+    assertEquals(ServiceCategory.BRAKES, result.items().get(0).serviceCategory());
+    assertEquals(1, lines.size());
+    try {
+      service.updateQuote(1, 3, mapper.readValue("{\"items\":[" + line + "," + line + "]}", QuoteDTO.class), false);
+      fail();
+    } catch (ResponseStatusException expected) { assertEquals(400, expected.getStatusCode().value()); }
+    existing.setDeletedAt(Instant.now());
+    try {
+      service.updateQuote(1, 3, update, false);
+      fail();
+    } catch (ResponseStatusException expected) { assertEquals(404, expected.getStatusCode().value()); }
+  }
+
+  public void testRequestCatalogAttributesAreHistorical() {
+    var line = new RequestItemEntity();
+    line.setServiceName("Original");
+    line.setPricingType("FIXED");
+    line.setServiceCategory("BRAKES");
+    line.setUnit(ItemUnit.JOB);
+    line.setEstimatedMinutes(50);
+    var mapper = new com.tothemoon.mapper.RequestMapper(new com.tothemoon.mapper.SnapshotMapper());
+    var item = mapper.toItemDto(line, 2300);
+    assertEquals("Original", item.serviceName());
+    assertEquals(PricingType.FIXED, item.pricingType());
+    assertEquals(ServiceCategory.BRAKES, item.serviceCategory());
+    assertEquals(ItemUnit.JOB, item.unit());
+    assertEquals(Integer.valueOf(50), item.estimatedMinutes());
+  }
+
+  public void testVersionBlocksDeletionEvenWithoutTimestamps() {
+    versions.add("present");
+    quote.setStatus(QuoteStatus.DRAFT);
+    deletionRows.add(quote);
+    request.setStatus(RequestStatus.PENDING);
+    try {
+      service.deleteRequests(1, List.of(2L));
+      fail();
+    } catch (com.tothemoon.service.BusinessConflict expected) {
+      assertNull(request.getDeletedAt());
+    }
+    try {
+      service.deleteQuotes(1, List.of(3L));
+      fail();
+    } catch (com.tothemoon.service.BusinessConflict expected) {
+      assertNull(quote.getDeletedAt());
+    }
   }
 
   public void testPublishWithoutPortalAndRecordPhoneDecision() {

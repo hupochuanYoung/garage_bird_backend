@@ -16,6 +16,7 @@
 - No backward compatibility is required.
 - Do not implement SMS or notification modules.
 - Prefer simple, maintainable solutions.
+- Give newly constructed objects and arrays descriptive variable names, such as `User user = new User()` or `byte[] tokenBytes = new byte[32]`. Avoid single-letter names for these variables.
 - Avoid unnecessary abstractions and overengineering.
 - Preserve database integrity and tenant isolation.
 

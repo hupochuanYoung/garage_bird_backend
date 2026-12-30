@@ -45,14 +45,14 @@ public class CustomerMapper {
    * Job-time contact snapshot (spec section 8). Excludes internal notes.
    */
   public Map<String, Object> toSnapshotJson(CustomerEntity customer, Instant snapshotAt) {
-    Map<String, Object> m = new LinkedHashMap<>();
-    m.put("schema_version", 1);
-    m.put("snapshot_at", snapshotAt.toString());
-    m.put("id", customer.getId());
-    m.put("name", customer.getName());
-    m.put("phone", customer.getPhone());
-    m.put("email", customer.getEmail());
-    m.put("preferred_contact", customer.getPreferredContact() == null ? null : customer.getPreferredContact().name());
-    return m;
+    Map<String, Object> snapshot = new LinkedHashMap<>();
+    snapshot.put("schema_version", 1);
+    snapshot.put("snapshot_at", snapshotAt.toString());
+    snapshot.put("id", customer.getId());
+    snapshot.put("name", customer.getName());
+    snapshot.put("phone", customer.getPhone());
+    snapshot.put("email", customer.getEmail());
+    snapshot.put("preferred_contact", customer.getPreferredContact() == null ? null : customer.getPreferredContact().name());
+    return snapshot;
   }
 }

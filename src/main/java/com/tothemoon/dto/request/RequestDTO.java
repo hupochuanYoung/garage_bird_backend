@@ -47,7 +47,12 @@ public record RequestDTO(
     @Positive Integer quantityHundredths,
     @JsonProperty(access = JsonProperty.Access.READ_ONLY) Integer defaultVatRateBp,
     @JsonProperty(access = JsonProperty.Access.READ_ONLY) Boolean deleted,
-    @JsonProperty(access = JsonProperty.Access.READ_ONLY) java.time.Instant deletedAt
+    @JsonProperty(access = JsonProperty.Access.READ_ONLY) java.time.Instant deletedAt,
+    @JsonProperty(access = JsonProperty.Access.READ_ONLY) String serviceName,
+    @JsonProperty(access = JsonProperty.Access.READ_ONLY) ServiceCategory serviceCategory,
+    @JsonProperty(access = JsonProperty.Access.READ_ONLY) PricingType pricingType,
+    @JsonProperty(access = JsonProperty.Access.READ_ONLY) Integer estimatedMinutes,
+    @JsonProperty(access = JsonProperty.Access.READ_ONLY) ItemUnit unit
   ) {
   }
 }

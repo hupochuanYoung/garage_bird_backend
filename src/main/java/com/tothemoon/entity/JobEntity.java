@@ -52,6 +52,7 @@ public class JobEntity {
 
   @Column(name = "quote_id")
   private Long quoteId;
+  private Integer quotedRevision;
 
   @JdbcTypeCode(SqlTypes.JSON)
   @Column(name = "customer_snapshot_json", nullable = false, columnDefinition = "jsonb")

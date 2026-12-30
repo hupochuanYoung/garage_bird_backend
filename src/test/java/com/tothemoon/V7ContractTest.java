@@ -7,6 +7,18 @@ import junit.framework.TestCase;
 import java.util.*;
 
 public class V7ContractTest extends TestCase {
+ public void testRevisionSchemaAndSeeds() throws Exception {
+  try (var migration = getClass().getResourceAsStream("/db/migration/V1__init_schema.sql")) {
+   assertNotNull(migration);
+   String schema = new String(migration.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8);
+   assertTrue(schema.contains("UNIQUE (garage_id, quote_id, revision)"));
+   assertTrue(schema.contains("FOREIGN KEY (garage_id, quote_id, quoted_revision)"));
+   assertTrue(schema.contains("CHECK ((quote_id IS NULL) = (quoted_revision IS NULL))"));
+   assertTrue(schema.indexOf("INSERT INTO quote_revision (") > schema.indexOf("INSERT INTO quote_item ("));
+   assertTrue(schema.indexOf("INSERT INTO quote_revision (") < schema.indexOf("INSERT INTO job ("));
+  }
+ }
+
  public void testPricingRounding(){
   assertEquals(7000L,PricingCalculator.grossCents(3500,200));
   var p=PricingCalculator.line(10000L,150,2300);

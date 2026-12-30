@@ -14,6 +14,7 @@ import com.tothemoon.entity.*;
 import com.tothemoon.enums.*;
 import com.tothemoon.mapper.CustomerMapper;
 import com.tothemoon.mapper.JobMapper;
+import com.tothemoon.mapper.QuoteMapper;
 import com.tothemoon.mapper.VehicleMapper;
 import com.tothemoon.repository.*;
 import com.tothemoon.util.TextUtils;
@@ -284,6 +285,22 @@ public class JobService {
     }
     if (acceptedQuote != null)
       conflict(requestEntity != null && Objects.equals(requestEntity.getId(), acceptedQuote.getRequestId()) && acceptedQuote.getStatus() == QuoteStatus.ACCEPTED, "Accepted quote mismatch");
+    QuoteMapper.PublishedQuote published = null;
+    if (acceptedQuote != null) {
+      var version = quotes.revision(g, acceptedQuote.getId(), acceptedQuote.getRevision())
+          .orElseThrow(() -> new ResponseStatusException(CONFLICT, "Missing accepted revision"));
+      published = QuoteMapper.restore(version.getPayload());
+      var currentIds = quoteItems.findByGarageIdAndQuoteIdOrderBySortOrderAscIdAsc(g, acceptedQuote.getId())
+          .stream().map(QuoteItemEntity::getId).toList();
+      conflict(published.revision() == acceptedQuote.getRevision()
+          && Objects.equals(published.quoteNumber(), acceptedQuote.getQuoteNumber())
+          && Objects.equals(published.currency(), acceptedQuote.getCurrency())
+          && Objects.equals(published.pricing().subtotalCents(), acceptedQuote.getSubtotalCents())
+          && Objects.equals(published.pricing().vatTotalCents(), acceptedQuote.getVatTotalCents())
+          && Objects.equals(published.pricing().totalCents(), acceptedQuote.getTotalCents())
+          && currentIds.equals(published.items().stream().map(item -> item.id()).toList()),
+          "Accepted quote revision mismatch");
+    }
     require(in.customerId() == null || in.confirmNewCustomer() == null, "Confirmation is only for a new customer");
     CustomerEntity customer = in.customerId() != null
         ? customers.findByGarageIdAndId(g, in.customerId()).orElseThrow(com.tothemoon.util.Preconditions::missing)
@@ -305,6 +322,7 @@ public class JobService {
     job.setVehicleId(vehicle.getId());
     job.setRequestId(requestEntity == null ? null : requestEntity.getId());
     job.setQuoteId(acceptedQuote == null ? null : acceptedQuote.getId());
+    job.setQuotedRevision(acceptedQuote == null ? null : acceptedQuote.getRevision());
     job.setCustomerSnapshotJson(cm.toSnapshotJson(customer, Instant.now()));
     job.setVehicleSnapshotJson(vm.toSnapshotJson(vehicle, Instant.now()));
     job.setJobNumber(String.format(Locale.ROOT, "J-%04d", garage.getLastJobSequence() + 1));
@@ -314,7 +332,7 @@ public class JobService {
     job.setScheduledDate(in.scheduledDate());
     job.setScheduledBucket(in.scheduledBucket());
     job.setEstimatedMinutes(in.estimatedMinutes());
-    job.setCurrency(garage.getCurrency());
+    job.setCurrency(published == null ? garage.getCurrency() : published.currency());
     job.setCustomerNote(in.customerNote());
     job.setInternalNote(in.internalNote());
     job.setIdempotencyKey(effectiveKey);
@@ -322,22 +340,22 @@ public class JobService {
     overNote(job, over, in.overCapacityReason());
     jobs.saveAndFlush(job);
     int order = 0;
-    if (acceptedQuote != null) {
-      for (var sourceItem : quoteItems.findByGarageIdAndQuoteIdOrderBySortOrderAscIdAsc(g, acceptedQuote.getId())) {
+    if (published != null) {
+      for (var sourceItem : published.items()) {
         var jobItem = new JobItemEntity();
         jobItem.setGarageId(g);
         jobItem.setJobId(job.getId());
-        jobItem.setQuoteItemId(sourceItem.getId());
-        jobItem.setServiceId(sourceItem.getServiceId());
-        jobItem.setDescription(sourceItem.getDescription());
-        jobItem.setServiceName(sourceItem.getServiceName());
-        jobItem.setServiceCategory(sourceItem.getServiceCategory());
-        jobItem.setPricingType(sourceItem.getPricingType());
-        jobItem.setEstimatedMinutes(sourceItem.getEstimatedMinutes());
-        jobItem.setQuantityHundredths(sourceItem.getQuantityHundredths());
-        jobItem.setUnit(sourceItem.getUnit());
-        jobItem.setUnitPriceCents(sourceItem.getUnitPriceCents());
-        jobItem.setVatRateBp(sourceItem.getVatRateBp());
+        jobItem.setQuoteItemId(sourceItem.id());
+        jobItem.setServiceId(sourceItem.serviceId());
+        jobItem.setDescription(sourceItem.description());
+        jobItem.setServiceName(sourceItem.serviceName());
+        jobItem.setServiceCategory(sourceItem.serviceCategory() == null ? null : sourceItem.serviceCategory().name());
+        jobItem.setPricingType(sourceItem.pricingType() == null ? null : sourceItem.pricingType().name());
+        jobItem.setEstimatedMinutes(sourceItem.estimatedMinutes());
+        jobItem.setQuantityHundredths(sourceItem.quantityHundredths());
+        jobItem.setUnit(sourceItem.unit());
+        jobItem.setUnitPriceCents(sourceItem.unitPriceCents());
+        jobItem.setVatRateBp(sourceItem.vatRateBp());
         jobItem.setSortOrder(order++);
         jobItems.saveAndFlush(jobItem);
       }

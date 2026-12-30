@@ -2,7 +2,7 @@
 
 Java 17 · Spring Boot 3.4.1 · JPA · PostgreSQL · Flyway。V7 是业务契约版本，HTTP 前缀沿用 `/api/v1`。仅面向全新开发库。
 
-> **报价版本修订 · 目标契约，待实现**　当前分支有 17 张表、42 个接口。目标为 18 张表、44 个接口。新增 `quote_revision`，每次正式发布只写一份不可变快照。十张业务表继续以 `deleted_at` 独立管理删除。本文的 SQL 和 API 描述目标行为，当前实现差异与回归用例见 [Request / Quote CRUD 审查](GarageBirdBackend-Request-Quote-CRUD-Review.md)。
+> **报价版本与快照**　V7 共  18 张表、44 个接口。新增 `quote_revision`，每次正式发布只写一份不可变快照。十张业务表继续以 `deleted_at` 独立管理删除。旧实现缺陷与回归用例见 [Request / Quote CRUD 审查](GarageBirdBackend-Request-Quote-CRUD-Review.md)。
 
 ## 1. 变更与统计
 
@@ -137,7 +137,7 @@ V7 接口与 DTO 按下文的目标接口清单和字段字典统计，枚举按
 | GET | `/api/v1/garages/{garageId}/vehicles/{id}` | 读取车辆档案和当前客户关系 | 打开车辆详情，核对车主、驾驶人及最近一次登记的里程。 | — | `—` | `VehicleDTO` | 200 |
 | PUT | `/api/v1/garages/{garageId}/vehicles/{id}` | 更新车辆资料及客户关系 | 车辆过户时提交完整的新关系列表。省略 `customers` 保留原关系，传空数组结束全部关系。 | — | `VehicleDTO` | `VehicleDTO` | 200 |
 
-### 2.9 受限软删除（待实现）
+### 2.9 受限软删除
 
 删除字段均由服务端维护。员工端下列实体 DTO 的 `deleted` 由 `deletedAt != null` 派生，不接受通过 POST、PUT 或 PATCH 直接设置删除标记。
 
@@ -412,7 +412,17 @@ flowchart LR
 
 - POST 和 PUT 默认保存草稿。加 `?publish=true` 在一次事务内保存并发布。发布要求非空明细和未来有效期。发布失败则整个写入回滚。
 - PUT 仅限开放且未建单的请求。提交完整 items，服务端重算含税金额和税额。保存会撤销旧链接并清空旧决定，重新发布后客户需重新确认。已接受报价直接修改返回 409，须先取消。
-- 新建先写入三份主表快照和币种，再保存明细及金额。POST 不接受已有行 ID。PUT 按完整列表增量同步：同一报价的未删除 ID 保留原行和目录快照，可编辑描述、数量、单价、税率和排序。无 ID 表示新增，遗漏原 ID 表示软删除。更换服务须移除旧行并新增。重复 ID 返回 400，不属于该报价或已删除的 ID 返回 404。禁止覆盖只读快照。仅修改备注时回传原行 ID 和原内容，不产生新行。
+| 对象 | 写入来源 | 更新规则 |
+|---|---|---|
+| `quote.customer_snapshot_json` | 复制同车行 Request 的 `customer_snapshot_json` | 客户未建档也可创建。原请求和客户档案后续变动不回写报价。 |
+| `quote.vehicle_snapshot_json` | 复制同车行 Request 的 `vehicle_snapshot_json` | 不依赖车辆 ID，不从当前车辆档案补值。 |
+| `quote.garage_snapshot_json` 及币种 | 创建时锁定的 Garage | 固定当时的地址、联系方式和币种。公开端仅投影 GarageSnapshot 允许的字段。 |
+| `quote_item` 的服务属性 | 新行有 `serviceId` 时读取本车行未删除目录，保存名称、分类、计价方式、预计分钟数。手工行无目录属性。 | 不按服务 ID 猜测关联哪条 request_item。交易描述、单位、数量、单价和税率来自报价输入。保留行 ID 时不刷新目录，换服务或单位须另建行。 |
+| `quote_revision.snapshot_json` | 发布时将当前报价、有效行及服务端计价结果按展示顺序一次性保存 | 数组下标表达行顺序。每次正式发布只追加一版，公开读取当前版本，历史查询按指定版本读取。 |
+
+首次 INSERT 前一次性写入三份主表快照，`snapshot_at` 记录报价创建时刻，Request 保留自己的提交时间。编辑、发布、重发和客户决定均不刷新三份主表快照。MVP 不提供手动修正这些快照的 API。所有快照字段只读，客户端传入的同名内容不生效。
+
+- 新建先写入三份主表快照和币种，再保存明细及金额。POST 不接受已有行 ID。PUT 按完整列表增量同步：同一报价的未删除 ID 保留原行和目录快照，可编辑描述、数量、单价、税率和排序。无 ID 表示新增，遗漏原 ID 表示软删除。更换服务或单位须移除旧行并新增，原 ID 更改这两项返回 400。重复 ID 返回 400，不属于该报价或已删除的 ID 返回 404。禁止覆盖只读快照。仅修改备注时回传原行 ID 和原内容，不产生新行。
 - 正式发布在同一事务内按车行、请求、报价顺序锁定，验证可发布状态、三份快照、有效期及完整计价。取下一版号，按顺序复制有效行及已确认的价格，写入一条 `quote_revision`，同步主表版本、发布时间、请求状态和链接。发布不刷新目录、客户或车行，也不改动已保存价格。任何一步失败全部回滚。
 - 对当前 PUBLISHED 重复执行 PUBLISH 不新增版本。修改后再次正式发布即使仅备注、有效期改变或总价不变，也新增版本。只重发链接不增版。发布序号不承担草稿编辑并发控制。
 - 客户决定在锁内复核链接和当前版本。接受、拒绝、取消及代录在审计事件中附上版本号、渠道和必要的决定信息，历史发布内容保持不变。
@@ -563,11 +573,11 @@ GarageSettingsDTO.labourRateCents 为车行当前币种每小时含税人工费�
 - 业务写入与审计记录共用事务。按车行校验实体归属，以 `entity_type` 和 `entity_id` 标识对象。日志只追加，业务实体删除后仍保留审计记录，不建立多态外键。
 - 阶段变更同时写入阶段日志，保留必填的 `changed_by`。两类日志统一使用 `actor_type`。USER 从已验证的 Token 读取 `sub` 写入 `user_id`，并按可用声明保存姓名、角色及快照元数据。SYSTEM、无账号的 CUSTOMER 可不填用户 ID 和快照。不引入用户表，不接受客户端指定操作人。
 - 正式版本是报价历史的唯一数据源。通用 audit_log 保存操作人、动作、版本号和必要变更，不再通过 REVISE 复制整单。版本无普通更新、删除或恢复接口。应用运行角色对版本表只授予 SELECT、INSERT 及必要的序列权限。
-- `snapshot_json` 使用 snake_case，保存 schema_version、snapshot_at、quote_number、revision、garage、customer、vehicle、customer_note、valid_until、currency、pricing 和有序 items。每行含原行 ID、服务 ID 和目录快照、描述、数量、单位、单价、税率、逐行税额、含税金额和顺序。pricing 含总额及 VAT 分组，与版本表金额列来自同一份计算结果。禁止保存内部备注及链接凭证。发布人身份独立保存，来源沿用已验证的身份上下文。
+- `snapshot_json` 使用 snake_case，保存 schema_version、snapshot_at、quote_number、revision、garage、customer、vehicle、customer_note、valid_until、currency、pricing 和有序 items。每行含原行 ID、服务 ID 和目录快照、描述、数量、单位、单价、税率、逐行税额、含税金额和顺序。pricing 含总额及 VAT 分组，与版本表金额列来自同一份计算结果。禁止保存内部备注及链接凭证。发布人身份独立保存，来自 CurrentUser 经 AuditContext 绑定的事务身份。当前开发环境仍使用 test 员工，接入令牌后由身份层提供真实员工标识。
 
 ### 8.3 目标数据库结构
 
-开发阶段直接维护 [Flyway V1 初始化脚本](src/main/resources/db/migration/V1__init_schema.sql)，不维护旧库升级脚本。空库初始化可使用 Flyway 或[独立 PostgreSQL 脚本](GarageBirdBackend-V7.sql)，二选一。本节是全新开发库的目标 DDL，共 18 张表。仓库现有初始化文件尚未包含本轮版本改动。同步样例时先补齐报价快照，先插入发布版本再写关联工单。未发布草稿版本为 0，历史发布记录须有可核实的版本数据，不得将未知历史补成草稿。
+开发阶段直接维护 [Flyway V1 初始化脚本](src/main/resources/db/migration/V1__init_schema.sql)，不维护旧库升级脚本。空库初始化可使用 Flyway 或[独立 PostgreSQL 脚本](GarageBirdBackend-V7.sql)，二选一。本节是全新开发库的目标 DDL，共 18 张表。两份初始化脚本均包含版本约束、禁止修改和删除的触发器及四份样例版本。同步样例时先补齐报价快照，先插入发布版本再写关联工单。未发布草稿版本为 0，历史发布记录须有可核实的版本数据，不得将未知历史补成草稿。
 
 ```sql
 CREATE TABLE garage (
@@ -908,6 +918,9 @@ CREATE TABLE quote_revision (
     AND snapshot_json ?& ARRAY['schema_version','snapshot_at','quote_number','revision','garage',
                                'customer','vehicle','currency','pricing','items','valid_until']
     AND snapshot_json->'revision' = to_jsonb(revision)
+    AND snapshot_json->>'currency' = currency
+    AND (snapshot_json->'pricing') @> jsonb_build_object('subtotal_cents',subtotal_cents,
+      'vat_total_cents',vat_total_cents,'total_cents',total_cents)
     AND jsonb_typeof(snapshot_json->'items') = 'array'
     AND jsonb_array_length(snapshot_json->'items') > 0)
 );
@@ -925,6 +938,14 @@ COMMENT ON COLUMN quote_revision.snapshot_json IS '完整对客报价、定价�
 COMMENT ON COLUMN quote_revision.user_id IS '发布人身份标识，无本地用户外键';
 COMMENT ON COLUMN quote_revision.user_snapshot_json IS '发布时的操作人快照';
 COMMENT ON COLUMN quote_revision.published_at IS '本版正式发布时间';
+
+CREATE FUNCTION prevent_quote_revision_change() RETURNS trigger LANGUAGE plpgsql AS $
+BEGIN
+  RAISE EXCEPTION 'Published quote revisions are immutable' USING ERRCODE = '55000';
+END;
+$;
+CREATE TRIGGER quote_revision_immutable BEFORE UPDATE OR DELETE ON quote_revision
+FOR EACH ROW EXECUTE FUNCTION prevent_quote_revision_change();
 
 CREATE TABLE job (
   deleted_at timestamptz,

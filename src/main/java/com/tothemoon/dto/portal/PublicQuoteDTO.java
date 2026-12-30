@@ -18,7 +18,9 @@ public record PublicQuoteDTO(
   QuoteStatus status,
   @Valid List<PublicQuoteItemDTO> items,
   PricingDTO pricing,
-  Instant validUntil
+  Instant validUntil,
+  Integer revision,
+  com.tothemoon.dto.quote.QuoteDTO.GarageSnapshot garage
 ) {
   public record PublicQuoteItemDTO(
     String description,

@@ -10,20 +10,35 @@ import com.tothemoon.util.PricingCalculator.LineAmounts;
 import com.tothemoon.util.PricingCalculator.Summary;
 import java.util.stream.IntStream;
 import com.tothemoon.util.TextUtils;
+import com.tothemoon.enums.ServiceCategory;
+import com.tothemoon.enums.PricingType;
 import org.springframework.stereotype.Component;
 
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.*;
+import com.fasterxml.jackson.databind.json.JsonMapper;
+import com.tothemoon.dto.common.*;
+import com.tothemoon.dto.quote.QuoteDTO.GarageSnapshot;
+import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 
 @Component
 public class QuoteMapper {
   private QuoteItemDTO toItemDto(QuoteItemEntity i, LineAmounts amounts) {
     return new QuoteItemDTO(i.getId(), i.getServiceId(), i.getUnitPriceCents(), amounts.grossCents(),
-      amounts.vatCents(), i.getDescription(), i.getQuantityHundredths(), i.getVatRateBp(), i.getUnit(), i.getDeletedAt() != null, i.getDeletedAt());
+      amounts.vatCents(), i.getDescription(), i.getQuantityHundredths(), i.getVatRateBp(), i.getUnit(), i.getDeletedAt() != null, i.getDeletedAt(),
+      i.getServiceName(), i.getServiceCategory() == null ? null : ServiceCategory.valueOf(i.getServiceCategory()),
+      i.getPricingType() == null ? null : PricingType.valueOf(i.getPricingType()), i.getEstimatedMinutes());
   }
 
-  private PublicQuoteItemDTO toPublicItemDto(QuoteItemEntity i, LineAmounts amounts) {
-    return new PublicQuoteItemDTO(i.getDescription(), i.getQuantityHundredths(), i.getUnit(),
-      i.getUnitPriceCents(), amounts.grossCents(), i.getVatRateBp(), amounts.vatCents());
+  private final SnapshotMapper snapshots = new SnapshotMapper();
+
+  private GarageSnapshot garage(Map<String, Object> values) {
+    return new GarageSnapshot((String) values.get("name"), (String) values.get("phone"),
+        (String) values.get("email"), (String) values.get("address_line1"),
+        (String) values.get("address_line2"), (String) values.get("city"),
+        (String) values.get("county"), (String) values.get("eircode"));
   }
 
   public QuoteDTO toDto(QuoteEntity q, List<QuoteItemEntity> items, Summary pricing, String shareUrl) {
@@ -32,14 +47,53 @@ public class QuoteMapper {
     return new QuoteDTO(q.getId(), q.getRequestId(), PricingMapper.quote(q, pricing), q.getQuoteNumber(),
       q.getCurrency(), q.getCustomerNote(), q.getDecisionActor(), pricing == null ? null : q.getDecisionNote(),
       q.getCancellationReason(), shareUrl, q.effectiveStatus(), lines, q.getValidUntil(), q.getCreatedAt(),
-      q.getPublishedAt(), q.getFirstPublishedAt(), q.getAcceptedAt(), q.getDeclinedAt(), q.getDecisionChannel(), q.getDeletedAt() != null, q.getDeletedAt());
+      q.getPublishedAt(), q.getFirstPublishedAt(), q.getAcceptedAt(), q.getDeclinedAt(), q.getDecisionChannel(), q.getDeletedAt() != null, q.getDeletedAt(),
+      q.getRevision(), pricing == null ? null : garage(q.getGarageSnapshotJson()),
+      pricing == null ? null : snapshots.toCustomerDto(q.getCustomerSnapshotJson()),
+      pricing == null ? null : snapshots.toVehicleDto(q.getVehicleSnapshotJson()));
   }
 
-  public PublicQuoteDTO toPublic(QuoteEntity q, String vehicleDisplay, List<QuoteItemEntity> items, Summary pricing) {
-    var lines = IntStream.range(0, items.size())
-      .mapToObj(index -> toPublicItemDto(items.get(index), pricing.lines().get(index))).toList();
-    return new PublicQuoteDTO(q.getQuoteNumber(), vehicleDisplay, q.getCurrency(), q.getCustomerNote(),
-      q.effectiveStatus(), lines, PricingMapper.quote(q, pricing), q.getValidUntil());
+  // Private storage format. HTTP read-only fields must also be readable from trusted JSONB.
+  private static final ObjectMapper STORAGE = JsonMapper.builder().findAndAddModules()
+      .propertyNamingStrategy(PropertyNamingStrategies.SNAKE_CASE)
+      .disable(MapperFeature.USE_ANNOTATIONS)
+      .disable(SerializationFeature.WRITE_DATES_AS_TIMESTAMPS)
+      .disable(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES).build();
+
+  public record PublishedQuote(int schemaVersion, Instant snapshotAt, String quoteNumber,
+      int revision, GarageSnapshot garage, ContactDTO customer, VehicleIdentityDTO vehicle,
+      String currency, PricingDTO pricing, List<QuoteItemDTO> items, String customerNote, Instant validUntil) {}
+
+  public String freeze(QuoteDTO quote) {
+    var published = new PublishedQuote(1, quote.publishedAt(), quote.quoteNumber(), quote.revision(),
+        quote.garage(), quote.customer(), quote.vehicle(), quote.currency(), quote.pricing(),
+        quote.items(), quote.customerNote(), quote.validUntil());
+    try {
+      return STORAGE.writeValueAsString(published);
+    } catch (JsonProcessingException failure) {
+      throw new IllegalStateException("Cannot serialize quote revision", failure);
+    }
+  }
+
+  public static PublishedQuote restore(String json) {
+    try {
+      var published = STORAGE.readValue(json, PublishedQuote.class);
+      if (published.schemaVersion() != 1) throw new IllegalStateException("Unsupported quote format");
+      return published;
+    } catch (JsonProcessingException failure) {
+      throw new IllegalStateException("Cannot restore quote revision", failure);
+    }
+  }
+
+  public PublicQuoteDTO toPublic(QuoteEntity quote, PublishedQuote published) {
+    var vehicle = published.vehicle();
+    String display = java.util.stream.Stream.of(vehicle.make(), vehicle.model(), vehicle.year())
+        .filter(java.util.Objects::nonNull).map(Object::toString).collect(java.util.stream.Collectors.joining(" "));
+    var items = published.items().stream().map(item -> new PublicQuoteItemDTO(item.description(),
+        item.quantityHundredths(), item.unit(), item.unitPriceCents(), item.lineTotalCents(),
+        item.vatRateBp(), item.lineVatCents())).toList();
+    return new PublicQuoteDTO(published.quoteNumber(), display, published.currency(), published.customerNote(),
+        quote.effectiveStatus(), items, published.pricing(), published.validUntil(), published.revision(), published.garage());
   }
 
   public QuoteItemEntity fromItemInput(Long garageId, Long quoteId, QuoteItemDTO in, int sortOrder) {
@@ -47,12 +101,16 @@ public class QuoteMapper {
     quoteItem.setGarageId(garageId);
     quoteItem.setQuoteId(quoteId);
     quoteItem.setServiceId(in.serviceId());
+    applyItem(quoteItem, in, sortOrder);
+    return quoteItem;
+  }
+
+  public void applyItem(QuoteItemEntity quoteItem, QuoteItemDTO in, int sortOrder) {
     quoteItem.setDescription(TextUtils.trimToNull(in.description()));
     quoteItem.setQuantityHundredths(in.quantityHundredths());
     quoteItem.setUnit(in.unit());
     quoteItem.setUnitPriceCents(in.unitPriceCents());
     quoteItem.setVatRateBp(in.vatRateBp());
     quoteItem.setSortOrder(sortOrder);
-    return quoteItem;
   }
 }

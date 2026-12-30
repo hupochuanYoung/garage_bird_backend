@@ -68,7 +68,7 @@ public class JobMapper {
     List<JobItemEntity> live = items.stream().filter(i -> i.getStatus() != JobItemStatus.CANCELLED).toList();
     var lines = detail ? IntStream.range(0, items.size())
       .mapToObj(index -> toItemDto(items.get(index), pricing.lines().get(index))).toList() : null;
-    return new JobDTO(j.getId(), j.getRequestId(), j.getQuoteId(), j.getCustomerId(), j.getVehicleId(), PricingMapper.job(pricing, detail), j.getFinalPriceCents(), j.getJobNumber(), serviceSummary(live), j.getCurrency(), j.getCustomerNote(), detail ? j.getInternalNote() : null, j.getCancellationReason(), snapshots.toCustomerDto(j.getCustomerSnapshotJson()), snapshots.toVehicleDto(j.getVehicleSnapshotJson()), j.getStage(), j.getScheduledDate(), j.getScheduledBucket(), j.getEstimatedMinutes(), j.getOdometerValue(), j.getOdometerUnit(), j.getItemsVersion(), lines, detail ? timeline.stream().map(this::toStatusChangeDto).toList() : null, j.getDeletedAt() != null, j.getDeletedAt());
+    return new JobDTO(j.getId(), j.getRequestId(), j.getQuoteId(), j.getQuotedRevision(), j.getCustomerId(), j.getVehicleId(), PricingMapper.job(pricing, detail), j.getFinalPriceCents(), j.getJobNumber(), serviceSummary(live), j.getCurrency(), j.getCustomerNote(), detail ? j.getInternalNote() : null, j.getCancellationReason(), snapshots.toCustomerDto(j.getCustomerSnapshotJson()), snapshots.toVehicleDto(j.getVehicleSnapshotJson()), j.getStage(), j.getScheduledDate(), j.getScheduledBucket(), j.getEstimatedMinutes(), j.getOdometerValue(), j.getOdometerUnit(), j.getItemsVersion(), lines, detail ? timeline.stream().map(this::toStatusChangeDto).toList() : null, j.getDeletedAt() != null, j.getDeletedAt());
   }
 
   private String serviceSummary(List<JobItemEntity> live) {

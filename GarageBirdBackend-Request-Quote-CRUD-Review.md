@@ -1,21 +1,21 @@
 # Request 与 Quote 的 CRUD 缺陷审查
 
-审查基线为 [codex/job-intake · 7f4957b](https://github.com/hupochuanYoung/garage_bird_backend/commit/7f4957b12fb5aec96d01df1fe9220135a749f1cf)。对照 [V7 目标规范](GarageBirdBackend-Spec-V7.md) 的 §2.6、§5.2.4、§6 和 §8。以下结论来自静态代码审查，复现步骤是待执行的验收用例。本文没有宣称已修复或已运行集成测试。
+审查基线为 [codex/job-intake · 7f4957b](https://github.com/hupochuanYoung/garage_bird_backend/commit/7f4957b12fb5aec96d01df1fe9220135a749f1cf)。对照 [V7 目标规范](GarageBirdBackend-Spec-V7.md) 的 §2.6、§5.2.4、§6 和 §8。下文的旧行为和代码行号固定在该基线，回归步骤用于验证同分支的修订实现。
 
-**优先修复报价编辑。** 只改备注也会替换每一条报价行，改变行 ID，并可能把新目录信息写进旧报价。另一个问题是把“曾发布”用作“当前内容已发布”的判断依据。两者都会影响历史还原。
+**本轮修订**　Q01 改为按 ID 增量同步。Q02 在发布时追加版本，移除 REVISE 整单归档。Q03 固定创建快照。R01 返回请求行的历史目录属性。Q04 分离当前预览与正式版本读取。Q05 将工单绑定到已接受版本。Q06 在两条删除路径中检查正式版本。实际 PostgreSQL 事务、权限及并发仍需集成验证。
 
 ## 1. CRUD 覆盖
 
 员工路径省略 `/api/v1/garages/{garageId}`。
 
-| 操作 | Request 当前行为 | Quote 当前行为 |
+| 操作 | Request 基线行为 | Quote 基线行为 |
 |---|---|---|
 | 创建 | POST /requests 与公开提交共用 submit，保存客户、车辆与所选目录快照。见 [RequestQuoteService.java L153–196](https://github.com/hupochuanYoung/garage_bird_backend/blob/7f4957b12fb5aec96d01df1fe9220135a749f1cf/src/main/java/com/tothemoon/service/RequestQuoteService.java#L153-L196) | POST /requests/{requestId}/quotes 默认保存草稿，主表缺三份快照。见 Q03 |
 | 查询 | GET /requests 允许省略明细。GET /requests/{id} 读取客户和车辆快照，但项目展示信息不完整。见 R01 | GET /quotes 和 GET /quotes/{id} 只反映当前记录，没有正式版本查询。见 Q04、Q05 |
 | 修改 | PATCH /requests/{id} 只改内部备注或关闭。已接受报价阻止直接关闭，草稿或已发布报价会被业务取消。见 [RequestQuoteService.java L198–216](https://github.com/hupochuanYoung/garage_bird_backend/blob/7f4957b12fb5aec96d01df1fe9220135a749f1cf/src/main/java/com/tothemoon/service/RequestQuoteService.java#L198-L216) | PUT /quotes/{id} 替换所有行。POST /quotes/{id}/actions 负责发布、决定、取消、重发。见 Q01–Q03 |
 | 删除 | DELETE /requests 校验工单及关联报价，标记请求本身。见 [RequestQuoteService.java L374–399](https://github.com/hupochuanYoung/garage_bird_backend/blob/7f4957b12fb5aec96d01df1fe9220135a749f1cf/src/main/java/com/tothemoon/service/RequestQuoteService.java#L374-L399) | DELETE /quotes 校验草稿、发布时间和下游引用。新版本表落地后增加防护。见 Q06 |
 
-## 2. 当前实现中的缺陷
+## 2. 基线实现中的缺陷
 
 ### Q01 · 高 · 报价明细全量替换导致历史属性漂移
 
@@ -35,11 +35,23 @@
 
 以下行为有些符合旧规范，按新版验收时才需要改变。
 
-### Q03 · 高 · 创建缺少快照，发布时读取了新的车行资料
+### Q03 · 高 · 快照生命周期设计缺陷
 
 [RequestQuoteService.java L255–266](https://github.com/hupochuanYoung/garage_bird_backend/blob/7f4957b12fb5aec96d01df1fe9220135a749f1cf/src/main/java/com/tothemoon/service/RequestQuoteService.java#L255-L266) 先保存报价，[RequestQuoteService.java L295–305](https://github.com/hupochuanYoung/garage_bird_backend/blob/7f4957b12fb5aec96d01df1fe9220135a749f1cf/src/main/java/com/tothemoon/service/RequestQuoteService.java#L295-L305) 在发布时才设置三份快照。[QuoteController.java L43–55](https://github.com/hupochuanYoung/garage_bird_backend/blob/7f4957b12fb5aec96d01df1fe9220135a749f1cf/src/main/java/com/tothemoon/controller/QuoteController.java#L43-L55) 中 POST 和 PUT 的 publish 默认均为 false。
 
-创建草稿后检查三列，随后更改车行地址再发布。新版要求首次 INSERT 前生成车行、客户和车辆快照。客户和车辆来自请求提交内容，允许尚无档案 ID。发布后地址、明细、价格应与发布前预览一致。直接创建并发布失败时，主表、明细、版本和请求状态均回滚。
+**修订后的快照契约**
+
+| 对象 | 写入来源 | 更新规则 |
+|---|---|---|
+| `quote.customer_snapshot_json` | 复制同车行 Request 的 `customer_snapshot_json` | 客户未建档也可创建。原请求和客户档案后续变动不回写报价。 |
+| `quote.vehicle_snapshot_json` | 复制同车行 Request 的 `vehicle_snapshot_json` | 不依赖车辆 ID，不从当前车辆档案补值。 |
+| `quote.garage_snapshot_json` 及币种 | 创建时锁定的 Garage | 固定当时的地址、联系方式和币种。公开端仅投影 GarageSnapshot 允许的字段。 |
+| `quote_item` 的服务属性 | 新行有 `serviceId` 时读取本车行未删除目录，保存名称、分类、计价方式、预计分钟数。手工行无目录属性。 | 不按服务 ID 猜测关联哪条 request_item。交易描述、单位、数量、单价和税率来自报价输入。保留行 ID 时不刷新目录，换服务或单位须另建行。 |
+| `quote_revision.snapshot_json` | 发布时将当前报价、有效行及服务端计价结果按展示顺序一次性保存 | 数组下标表达行顺序。每次正式发布只追加一版，公开读取当前版本，历史查询按指定版本读取。 |
+
+首次 INSERT 前一次性写入三份主表快照，`snapshot_at` 记录报价创建时刻，Request 保留自己的提交时间。编辑、发布、重发和客户决定均不刷新三份主表快照。MVP 不提供手动修正这些快照的 API。所有快照字段只读，客户端传入的同名内容不生效。
+
+**回归场景**　创建草稿后检查三列，随后更改车行地址再发布。新版要求首次 INSERT 前生成车行、客户和车辆快照。客户和车辆来自请求提交内容，允许尚无档案 ID。发布后地址、明细、价格应与发布前预览一致。直接创建并发布失败时，主表、明细、版本和请求状态均回滚。
 
 ### R01 · 中 · 需求详情未映射历史服务属性
 
@@ -71,4 +83,4 @@
 | 旧链接确认、跨车行查看版本、读取不存在版本 | 拒绝访问，不改变决定及工单 |
 | 同一批删除中包含曾发布报价 | 全批回滚，父子表删除标记均不变 |
 
-建议扩展现有 QuoteWorkflowTest 和 V7ContractTest。事务、并发、JSONB 约束及复合外键需在 PostgreSQL 验证。按 AGENTS.md 将访问路径放在现有 Controller，业务规则放在 RequestQuoteService，查询放在 Repository。
+回归测试见 [QuoteWorkflowTest](src/test/java/com/tothemoon/QuoteWorkflowTest.java) 与 [V7ContractTest](src/test/java/com/tothemoon/V7ContractTest.java)。事务、并发、JSONB 约束及复合外键需在 PostgreSQL 验证。按 AGENTS.md 将访问路径放在现有 Controller，业务规则放在 RequestQuoteService，查询放在 Repository。

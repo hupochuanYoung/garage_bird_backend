@@ -40,6 +40,20 @@ public class QuoteController {
     return service.quote(garageId, id);
   }
 
+  @GetMapping("/quotes/{id}/revisions")
+  @RequireStaff
+  public PageDTO<QuoteDTO.RevisionSummary> revisions(@PathVariable long garageId, @PathVariable long id,
+      @RequestParam(defaultValue = "0") int page, @RequestParam(defaultValue = "20") int size) {
+    return service.revisions(garageId, id, page, size);
+  }
+
+  @GetMapping("/quotes/{id}/revisions/{revision}")
+  @RequireStaff
+  public QuoteDTO.RevisionDetail revision(@PathVariable long garageId, @PathVariable long id,
+      @PathVariable int revision) {
+    return service.revision(garageId, id, revision);
+  }
+
   @PostMapping("/requests/{requestId}/quotes")
   @RequireStaff
   public ResponseEntity<QuoteDTO> create(@PathVariable long garageId, @PathVariable long requestId,
