@@ -2,22 +2,22 @@
 
 Java 17 · Spring Boot 3.4.1 · JPA · PostgreSQL · Flyway。V7 是业务契约版本，HTTP 前缀沿用 `/api/v1`。仅面向全新开发库。
 
-> **V7 设计修订 · 待实现**　十张表统一用 `deleted_at` 标记软删除。删除与恢复不改变业务状态。§2.9 的六个 DELETE 接口保持原路径，目标接口共 42 个。本文描述目标契约，Java、Flyway 和独立 SQL 尚未同步。
+> **报价版本修订 · 目标契约，待实现**　当前分支有 17 张表、42 个接口。目标为 18 张表、44 个接口。新增 `quote_revision`，每次正式发布只写一份不可变快照。十张业务表继续以 `deleted_at` 独立管理删除。本文的 SQL 和 API 描述目标行为，当前实现差异与回归用例见 [Request / Quote CRUD 审查](GarageBirdBackend-Request-Quote-CRUD-Review.md)。
 
 ## 1. 变更与统计
 
 | 项目 | V6 重构前工作区 | V7 |
 |---|---:|---:|
-| HTTP 方法与路径组合 | 44 | 42 |
-| 顶层 DTO | 22 | 22 |
-| 嵌套 record | 7 | 12 |
-| DTO 合计 | 29 | 34 |
+| HTTP 方法与路径组合 | 44 | 44 |
+| 顶层 DTO | 22 | 23 |
+| 嵌套 record | 7 | 16 |
+| DTO 合计 | 29 | 39 |
 | Java enum 类型 | 23 | 20 |
 | Controller | 9 | 8 |
 | 业务 Service | 4 | 4 |
-| 数据表（含字典与审计） | 14 | 17 |
+| 数据表（含字典与审计） | 14 | 18 |
 
-按 controller 包的业务映射、dto 包的 record 和 enums 包的类型统计。V6 标题写作 32 个顶层 DTO 和 8 个子结构，与重构前源码不符。停业和车辆客户关联从独立 DTO 移入聚合，减少顶层类型，新增工单搜索与车辆字典结构。删除 RequestAction，保留能表达重发链接等非状态操作的 QuoteAction。
+V7 接口与 DTO 按下文的目标接口清单和字段字典统计，枚举按 enums 包的类型统计。V6 标题写作 32 个顶层 DTO 和 8 个子结构，与重构前源码不符。停业和车辆客户关联从独立 DTO 移入聚合，减少顶层类型，新增工单搜索与车辆字典结构。删除 RequestAction，保留能表达重发链接等非状态操作的 QuoteAction。
 
 | 业务 | 接口变化 | 前端使用方式 |
 |---|---|---|
@@ -26,7 +26,7 @@ Java 17 · Spring Boot 3.4.1 · JPA · PostgreSQL · Flyway。V7 是业务契约
 | Vehicle | 7 → 5 | 车辆详情含客户关系，新增品牌车型字典查询，支持受限删除 |
 | Garage Service | 4 → 4 | 目录列表已返回完整字段，直接编辑选中项，删除单项 GET，支持受限删除 |
 | Request | 4 → 5 | 录入、分页、详情、备注与关闭，支持受限删除 |
-| Quotation | 5 → 6 | 单份报价、编辑发布、带证据的业务动作，支持受限删除 |
+| Quotation | 5 → 8 | 当前报价、增量编辑、发布与决定、版本列表和历史详情、受限删除 |
 | Booking / Job | 7 → 9 | 资料与明细共用 PATCH，改期与阶段变更分别校验，支持受限删除 |
 | Dashboard | 1 → 1 | 保留一次读取，合并到 GarageController |
 | Portal | 6 → 5 | 接受和拒绝统一为一次决策操作 |
@@ -94,9 +94,30 @@ Java 17 · Spring Boot 3.4.1 · JPA · PostgreSQL · Flyway。V7 是业务契约
 |---|---|---|---|---|---|---|---|
 | GET | `/api/v1/garages/{garageId}/quotes` | 按请求或报价状态分页查询报价 | 报价列表筛选已发布报价，或按 `requestId` 查询该请求的唯一报价。可按创建时间筛选，createdFrom 含起点，createdBefore 不含终点，均为 ISO 8601 Instant，在分页前生效。 | requestId, status, createdFrom, createdBefore, page, size | `—` | `PageDTO<QuoteDTO>` | 200 |
 | GET | `/api/v1/garages/{garageId}/quotes/{id}` | 读取报价明细和决策记录 | 员工打开报价，核对逐项价格、税额及客户答复。 | — | `—` | `QuoteDTO` | 200 |
-| POST | `/api/v1/garages/{garageId}/requests/{requestId}/quotes` | 创建请求的唯一未删除报价 | 首次报价时保存草稿或直接发布。重复创建返回 409。 | publish=false | `QuoteDTO` | `QuoteDTO` | 201 |
-| PUT | `/api/v1/garages/{garageId}/quotes/{id}` | 修改原报价并重算金额 | 调整服务、数量、单价、备注或有效期，提交完整明细。可同时重新发布。 | publish=false | `QuoteDTO` | `QuoteDTO` | 200 |
+| POST | `/api/v1/garages/{garageId}/requests/{requestId}/quotes` | 创建请求的唯一未删除报价 | 创建时保存完整快照，可同事务发布。重复创建返回 409。 | publish=false | `QuoteDTO` | `QuoteDTO` | 201 |
+| PUT | `/api/v1/garages/{garageId}/quotes/{id}` | 修改原报价并重算金额 | 调整服务、数量、单价、备注或有效期，提交完整列表，已有行带 id，按行增量同步。可同时重新发布。 | publish=false | `QuoteDTO` | `QuoteDTO` | 200 |
 | POST | `/api/v1/garages/{garageId}/quotes/{id}/actions` | 发布报价、代录接受或拒绝、取消报价或重发链接 | 客户电话答复时记录联系渠道和备注。原链接需要更换时执行 `REISSUE_LINK`。 | — | `QuoteActionDTO` | `QuoteDTO` | 200 |
+| GET | `/api/v1/garages/{garageId}/quotes/{id}/revisions` | 新增：正式版本列表 | 按版本号降序查看金额变化 | page=0, size=20 | — | `PageDTO<QuoteDTO.RevisionSummary>` | 200 |
+| GET | `/api/v1/garages/{garageId}/quotes/{id}/revisions/{revision}` | 新增：历史版本详情 | 还原客户当时收到的报价 | — | — | `QuoteDTO.RevisionDetail` | 200 |
+
+#### 2.6.1 版本查询与访问边界
+
+- 两个接口均复用 QuoteController、RequestQuoteService 和员工权限。按车行、可见请求及未删除报价校验归属。无权限返回 403，跨车行、不可见单据或指定版本不存在返回 404。版本号须为正整数，分页规则同 §2，非法参数返回 400。
+- 从未发布过的报价返回空页。编辑中的草稿不进入历史列表。按同一报价的版本 n 与 n−1 计算含税差额，首版两个比较字段均为 null，相同总价差额为 0。先计算再分页，禁止将不同币种金额直接相减。
+- 详情只读版本记录，禁止拼接当前目录、当前报价行或实时客户资料。历史版本不返回可操作链接、内部备注、令牌、摘要凭证或操作人原始声明。公开链接只显示当前有效令牌对应的已发布版本，不接受客户端选择旧版。
+- 以下为 `GET .../quotes/101/revisions?page=0&size=1` 的响应示例。金额以分为单位，第二版比第一版增加 €20。
+
+```json
+{
+  "items": [{
+    "quoteId": 101, "quoteNumber": "Q-0001", "revision": 2,
+    "currency": "EUR", "subtotalCents": 22026, "vatTotalCents": 2974,
+    "totalCents": 25000, "previousTotalCents": 23000,
+    "priceDifferenceCents": 2000, "publishedAt": "2026-12-29T10:00:00Z"
+  }],
+  "page": 0, "size": 1, "totalElements": 2, "totalPages": 2
+}
+```
 
 ### 2.7 请求
 
@@ -171,7 +192,7 @@ DELETE /api/v1/garages/1/quotes?ids=201&ids=202
 | `CreateJobDTO` | `JobCreateMode mode` · `Long requestId` · `Long acceptedQuoteId` · `Long customerId` · `Long vehicleId` · `CustomerDTO newCustomer` · `Boolean confirmNewCustomer` · `VehicleDTO newVehicle` · `Boolean linkVehicle` · `VehicleRelationship relationship` · `ContactDTO customerChanges` · `LocalDate scheduledDate` · `BookingBucket scheduledBucket` · `List<JobItemDTO> items` · `Integer estimatedMinutes` · `Integer odometerValue` · `OdometerUnit odometerUnit` · `String customerNote` · `String internalNote` · `String overCapacityReason` · `Boolean allowOverCapacity` |
 | `PricingDTO` | `Long subtotalCents` RO · `Long vatTotalCents` RO · `Long totalCents` RO · `Long pricedItemsTotalCents` RO · `boolean priceIncomplete` RO · `List<VatBreakdownDTO> vatBreakdown` RO |
 | `PricingDTO.VatBreakdownDTO` | `int vatRateBp` RO · `long netCents` RO · `long vatCents` RO · `long grossCents` RO |
-| `JobDTO` | `Long id` RO · `Long requestId` RO · `Long quoteId` RO · `Long customerId` RO · `Long vehicleId` RO · `PricingDTO pricing` RO · `Long finalPriceCents` RO · `String jobNumber` RO · `String serviceSummary` RO · `String currency` RO · `String customerNote` · `String internalNote` · `String cancellationReason` RO · `ContactDTO customer` RO · `VehicleIdentityDTO vehicle` RO · `JobStage stage` RO · `LocalDate scheduledDate` RO · `BookingBucket scheduledBucket` RO · `Integer estimatedMinutes` · `Integer odometerValue` · `OdometerUnit odometerUnit` · `Long itemsVersion` · `List<JobItemDTO> items` · `List<JobStatusChangeDTO> timeline` RO · `Boolean deleted` RO · `Instant deletedAt` RO |
+| `JobDTO` | `Long id` RO · `Long requestId` RO · `Long quoteId` RO · `Long customerId` RO · `Long vehicleId` RO · `PricingDTO pricing` RO · `Long finalPriceCents` RO · `String jobNumber` RO · `String serviceSummary` RO · `String currency` RO · `String customerNote` · `String internalNote` · `String cancellationReason` RO · `ContactDTO customer` RO · `VehicleIdentityDTO vehicle` RO · `JobStage stage` RO · `LocalDate scheduledDate` RO · `BookingBucket scheduledBucket` RO · `Integer estimatedMinutes` · `Integer odometerValue` · `OdometerUnit odometerUnit` · `Long itemsVersion` · `List<JobItemDTO> items` · `List<JobStatusChangeDTO> timeline` RO · `Boolean deleted` RO · `Instant deletedAt` RO · `Integer quotedRevision` RO |
 | `JobDTO.JobItemDTO` | `Long id` · `Long serviceId` · `Long unitPriceCents` · `Long lineTotalCents` RO · `Long lineVatCents` RO · `String description` · `String note` · `JobItemType itemType` · `Integer quantityHundredths` · `Integer vatRateBp` · `ItemUnit unit` · `JobItemStatus status` · `Boolean deleted` RO · `Instant deletedAt` RO |
 | `JobDTO.JobStatusChangeDTO` | `JobStage fromStage` · `JobStage toStage` · `Instant changedAt` · `String changedBy` · `String note` |
 | `JobScheduleDTO` | `LocalDate scheduledDate` · `BookingBucket scheduledBucket` · `Boolean allowOverCapacity` · `String overCapacityReason` |
@@ -179,14 +200,17 @@ DELETE /api/v1/garages/1/quotes?ids=201&ids=202
 | `AvailabilityDTO` | `LocalDate date` · `boolean available` · `int remainingCapacity` · `List<BookingBucket> availableBuckets` |
 | `PublicGarageDTO` | `String name` · `String phone` · `String addressLine1` · `String addressLine2` · `String city` · `String county` · `String eircode` · `String timezone` · `String currency` · `List<BusinessHours> businessHours` · `List<PublicServiceDTO> services` |
 | `PublicGarageDTO.PublicServiceDTO` | `Long id` · `Long defaultPriceCents` · `String name` · `String description` · `PricingType pricingType` · `ItemUnit unit` · `boolean bookableOnline` |
-| `PublicQuoteDTO` | `String quoteNumber` · `String vehicleDisplay` · `String currency` · `String customerNote` · `QuoteStatus status` · `List<PublicQuoteItemDTO> items` · `PricingDTO pricing` · `Instant validUntil` |
+| `PublicQuoteDTO` | `String quoteNumber` · `String vehicleDisplay` · `String currency` · `String customerNote` · `QuoteStatus status` · `List<PublicQuoteItemDTO> items` · `PricingDTO pricing` · `Instant validUntil` · `Integer revision` RO · `QuoteDTO.GarageSnapshot garage` RO |
 | `PublicQuoteDTO.PublicQuoteItemDTO` | `String description` · `Integer quantityHundredths` · `ItemUnit unit` · `Long unitPriceCents` · `Long lineTotalCents` · `Integer vatRateBp` · `Long lineVatCents` |
 | `PublicRequestReceiptDTO` | `boolean accepted` · `Instant submittedAt` |
 | `QuoteActionDTO` | `QuoteAction action` · `ContactChannel contactChannel` · `String reason` · `String note` |
-| `QuoteDTO` | `Long id` RO · `Long requestId` RO · `PricingDTO pricing` RO · `String quoteNumber` RO · `String currency` RO · `String customerNote` · `String decisionActor` RO · `String decisionNote` RO · `String cancellationReason` RO · `String shareUrl` RO · `QuoteStatus status` RO · `List<QuoteItemDTO> items` · `Instant validUntil` · `Instant createdAt` RO · `Instant publishedAt` RO · `Instant firstPublishedAt` RO · `Instant acceptedAt` RO · `Instant declinedAt` RO · `ContactChannel decisionChannel` RO · `Boolean deleted` RO · `Instant deletedAt` RO |
-| `QuoteDTO.QuoteItemDTO` | `Long id` RO · `Long serviceId` · `Long unitPriceCents` · `Long lineTotalCents` RO · `Long lineVatCents` RO · `String description` · `Integer quantityHundredths` · `Integer vatRateBp` · `ItemUnit unit` · `Boolean deleted` RO · `Instant deletedAt` RO |
+| `QuoteDTO` | `Long id` RO · `Long requestId` RO · `PricingDTO pricing` RO · `String quoteNumber` RO · `String currency` RO · `String customerNote` · `String decisionActor` RO · `String decisionNote` RO · `String cancellationReason` RO · `String shareUrl` RO · `QuoteStatus status` RO · `List<QuoteItemDTO> items` · `Instant validUntil` · `Instant createdAt` RO · `Instant publishedAt` RO · `Instant firstPublishedAt` RO · `Instant acceptedAt` RO · `Instant declinedAt` RO · `ContactChannel decisionChannel` RO · `Boolean deleted` RO · `Instant deletedAt` RO · `Integer revision` RO · `GarageSnapshot garage` RO · `ContactDTO customer` RO · `VehicleIdentityDTO vehicle` RO |
+| `QuoteDTO.QuoteItemDTO` | `Long id`（仅 PUT 识别原行） · `Long serviceId` · `Long unitPriceCents` · `Long lineTotalCents` RO · `Long lineVatCents` RO · `String description` · `Integer quantityHundredths` · `Integer vatRateBp` · `ItemUnit unit` · `Boolean deleted` RO · `Instant deletedAt` RO · `String serviceName` RO · `ServiceCategory serviceCategory` RO · `PricingType pricingType` RO · `Integer estimatedMinutes` RO |
+| `QuoteDTO.GarageSnapshot` | 只读 · `String name` · `String phone` · `String email` · `String addressLine1` · `String addressLine2` · `String city` · `String county` · `String eircode` |
+| `QuoteDTO.RevisionSummary` | 只读 · `Long quoteId` · `String quoteNumber` · `Integer revision` · `String currency` · `Long subtotalCents` · `Long vatTotalCents` · `Long totalCents` · `Long previousTotalCents` · `Long priceDifferenceCents` · `Instant publishedAt` |
+| `QuoteDTO.RevisionDetail` | 只读 · `RevisionSummary summary` · `GarageSnapshot garage` · `ContactDTO customer` · `VehicleIdentityDTO vehicle` · `List<QuoteItemDTO> items` · `PricingDTO pricing` · `String customerNote` · `Instant validUntil` |
 | `RequestDTO` | `Long id` RO · `Long customerId` RO · `Long vehicleId` RO · `Long latestQuoteId` RO · `Long latestQuoteTotalCents` RO · `String requestNumber` RO · `String displayStatus` RO · `String customerNote` · `String internalNote` RO · `RequestType type` · `RequestStatus status` RO · `RequestSource source` RO · `ContactChannel contactChannel` · `ContactDTO customer` · `VehicleIdentityDTO vehicle` · `List<RequestItemDTO> items` · `LocalDate preferredDate` · `BookingBucket preferredBucket` · `QuoteStatus latestQuoteStatus` RO · `Instant latestQuoteValidUntil` RO · `Instant createdAt` RO · `RequestClosedReason closedReason` RO · `Boolean deleted` RO · `Instant deletedAt` RO |
-| `RequestDTO.RequestItemDTO` | `Long serviceId` · `String description` · `String note` · `Integer quantityHundredths` · `Integer defaultVatRateBp` RO · `Boolean deleted` RO · `Instant deletedAt` RO |
+| `RequestDTO.RequestItemDTO` | `Long serviceId` · `String description` · `String note` · `Integer quantityHundredths` · `Integer defaultVatRateBp` RO · `Boolean deleted` RO · `Instant deletedAt` RO · `String serviceName` RO · `ServiceCategory serviceCategory` RO · `PricingType pricingType` RO · `Integer estimatedMinutes` RO · `ItemUnit unit` RO |
 | `RequestUpdateDTO` | `RequestStatus status` · `RequestClosedReason closedReason` · `String internalNote` |
 | `ServiceDTO` | `Long id` RO · `Long defaultPriceCents` · `String name` · `String description` · `ServiceCategory category` · `ServiceOrigin origin` RO · `PricingType pricingType` · `ItemUnit unit` · `Integer defaultVatRateBp` · `Integer estimatedMinutes` · `Integer sortOrder` · `Boolean active` · `Boolean visibleOnline` · `Boolean bookableOnline` · `Boolean deleted` RO · `Instant deletedAt` RO |
 | `VehicleDTO` | `Long id` RO · `String regNumber` · `String regCountry` · `String vin` · `String make` · `String model` · `String variant` · `String color` · `String internalNote` · `Integer year` · `Integer engineSizeCc` · `Integer lastOdometerValue` RO · `FuelType fuelType` · `Transmission transmission` · `OdometerUnit lastOdometerUnit` RO · `LocalDate nctDueDate` · `LocalDate lastServiceDate` · `List<CustomerLink> customers` · `Boolean deleted` RO · `Instant deletedAt` RO |
@@ -328,7 +352,7 @@ GET settings 返回按星期和开始时间排序的全部营业区间，以及�
 |---|---|---|
 | Customer、Vehicle | 无请求或工单引用，含已关闭、取消或软删除的记录。无已结束的关系历史，仅允许误建的有效关联 | 只标记目标档案，保留另一侧档案和关系。 |
 | Request | 无工单、未转换，属于误录的 PENDING 请求，或已因 SPAM、DUPLICATE 关闭。若有报价，必须满足下一行所有条件 | 仅标记请求。关联草稿及明细随请求隐藏，保留原删除标记。 |
-| Quote | 当前为 DRAFT，`first_published_at IS NULL`，无工单、来源明细或其他下游引用，且可确认从未发布 | 仅标记报价，保留明细。原请求状态不变，忽略已删除报价，允许按规则重新报价。 |
+| Quote | 当前为 DRAFT，`first_published_at IS NULL`、`revision = 0` 且无正式版本记录，无工单、来源明细或其他下游引用，且可确认从未发布 | 仅标记报价，保留明细。原请求状态不变，忽略已删除报价，允许按规则重新报价。 |
 | Job | 仅限直接误建的 BOOKED 预约，来源请求和报价 ID 均为空，阶段日志只有初始 BOOKED，所有明细均为 PENDING，无实际工时、领料、收款、开票或其他履约记录 | 仅标记工单，保留明细、阶段日志和幂等键。释放预约容量。 |
 | Service | 车行自定义，未被任何请求、报价或工单明细引用 | 仅标记服务，不修改启用及展示设置。已使用服务仍可停用，历史单据保留。 |
 
@@ -373,7 +397,7 @@ flowchart TD
 
 ### 6.2 Quotation
 
-每个请求同时最多一份未删除报价。首次成功发布时由服务端写入 `firstPublishedAt`，重发、取消和退回草稿均保留。历史发布状态不明的记录禁止软删除。无未删除报价时 POST，修改未删除报价时 PUT 原 ID，报价编号保持不变。覆盖已发布内容前按 §8 保存旧版报价及完整明细。客户只需接受或拒绝。
+每个请求同时最多一份未删除报价。无未删除报价时 POST，修改时 PUT 原 ID，编号保持不变。`revision` 是最近正式发布的版本号。创建为 0，编辑草稿不递增。`firstPublishedAt` 仅首次成功发布时填写。取消、拒绝、过期、重发链接和退回草稿均保留版本号与首次发布时间。
 
 ```mermaid
 flowchart LR
@@ -388,6 +412,10 @@ flowchart LR
 
 - POST 和 PUT 默认保存草稿。加 `?publish=true` 在一次事务内保存并发布。发布要求非空明细和未来有效期。发布失败则整个写入回滚。
 - PUT 仅限开放且未建单的请求。提交完整 items，服务端重算含税金额和税额。保存会撤销旧链接并清空旧决定，重新发布后客户需重新确认。已接受报价直接修改返回 409，须先取消。
+- 新建先写入三份主表快照和币种，再保存明细及金额。POST 不接受已有行 ID。PUT 按完整列表增量同步：同一报价的未删除 ID 保留原行和目录快照，可编辑描述、数量、单价、税率和排序。无 ID 表示新增，遗漏原 ID 表示软删除。更换服务须移除旧行并新增。重复 ID 返回 400，不属于该报价或已删除的 ID 返回 404。禁止覆盖只读快照。仅修改备注时回传原行 ID 和原内容，不产生新行。
+- 正式发布在同一事务内按车行、请求、报价顺序锁定，验证可发布状态、三份快照、有效期及完整计价。取下一版号，按顺序复制有效行及已确认的价格，写入一条 `quote_revision`，同步主表版本、发布时间、请求状态和链接。发布不刷新目录、客户或车行，也不改动已保存价格。任何一步失败全部回滚。
+- 对当前 PUBLISHED 重复执行 PUBLISH 不新增版本。修改后再次正式发布即使仅备注、有效期改变或总价不变，也新增版本。只重发链接不增版。发布序号不承担草稿编辑并发控制。
+- 客户决定在锁内复核链接和当前版本。接受、拒绝、取消及代录在审计事件中附上版本号、渠道和必要的决定信息，历史发布内容保持不变。
 - 有效 PUBLISHED 可转 ACCEPTED 或 DECLINED。同一决定重试不重复记录，反向决定冲突。员工代录要提供 contactChannel 和 note，操作者由当前用户提供。门户决定记录 PORTAL。接受不创建工单。到期未决定的 PUBLISHED 查询时按 EXPIRED 展示和筛选，读取不写库。已接受的价格不会随链接到期失效。
 - 客户链接可选。`GARAGEBIRD_PORTAL_ORIGIN` 配置为有效 HTTPS 源（例如 `https://portal.example.com`）时，发布返回 `shareUrl`。未配置或配置无效时，发布仍成功，不生成令牌和链接，员工可代录接受或拒绝。此时 `REISSUE_LINK` 返回 409。
 - 无工单时员工可提供 reason 将草稿、已发布或已接受报价 CANCEL。发布及 REISSUE_LINK 使用随机令牌，数据库仅存 SHA-256 摘要和截止时间，重发使旧链接失效。公开报价接口只返回公开字段，响应禁止缓存。
@@ -412,7 +440,7 @@ flowchart TD
 ```
 
 - 工单号 jobNumber 由服务端按车行独立递增生成，从 J-0001 开始，超过四位后继续递增。创建时持有车行写锁，先校验已删除工单的幂等键，再在事务内递增 `garage.last_job_sequence` 生成编号。初始化或导入样例时将计数器设为至少等于该车行已有最大数字序号。取消或删除不回收编号。旧 UUID 工单号保留且不参与序号计算。
-- BOOKING 初始 BOOKED，要求日期、时段及容量校验。WALK_IN 初始 IN_PROGRESS，不携带请求、报价或预约字段。客户和车辆各自选择已有 ID 或新建资料，关联写入遵循 §5.2.1。请求转化复制已接受的报价项目，否则复制请求需求；已有已接受的报价时必须指定对应 acceptedQuoteId。直接建单要求非空项目。建单同时取消尚未接受的草稿或已发布报价，保存双快照及初始阶段日志。
+- BOOKING 初始 BOOKED，要求日期、时段及容量校验。WALK_IN 初始 IN_PROGRESS，不携带请求、报价或预约字段。客户和车辆各自选择已有 ID 或新建资料，关联写入遵循 §5.2.1。请求转化复制已接受的报价项目，否则复制请求需求；已有已接受的报价时必须指定对应 acceptedQuoteId。直接建单要求非空项目。建单同时取消尚未接受的草稿或已发布报价，保存车行、客户和车辆快照及初始阶段日志。
 - 同一车行内按请求 ID 或幂等键防重，输入指纹相同重试返回已有工单，冲突返回 409。已取消的工单仍保留请求关联。仅 BOOKED 可以改期，改期不生成阶段日志。
 - 沿用工作区的看板规则，任意不同阶段可跳转或回退，按目标阶段校验。同阶段重试无新日志。常规路径为 BOOKED → IN_PROGRESS → READY → COLLECTED。每次实际变更与操作者日志同事务。
 - 创建工单或 PATCH 工单资料时可成对提交 odometerValue 和 odometerUnit，同时更新工单及车辆。缺一项或里程为负返回 400，里程倒退或单位变化返回 409。阶段切换不修改里程。
@@ -516,7 +544,7 @@ GarageSettingsDTO.labourRateCents 为车行当前币种每小时含税人工费�
 
 请求保存提交时的联系方式和车辆描述。工单保存建单时的联系人和车辆快照。JSONB 使用 snake_case，含 schema_version 与 snapshot_at。历史不随档案修改，API 映射为限定字段的 DTO。
 
-- Request 的客户和车辆外键可以为空。转单回填 ID，保留提交时的两份快照。Quote 通过必填的 `request_id` 获取原始资料。发布时独立保存车行、客户和车辆快照，未发布时可为空。客户或车辆尚未建档时按已确认的提交资料生成快照。公开展示只映射允许公开的字段。
+- Request 的客户和车辆外键可以为空。转单回填 ID，保留提交时的两份快照。Quote 通过必填的 `request_id` 获取原始资料。创建时独立复制请求客户和车辆快照，并保存当时的车行快照。三份均必填，编辑、发布和重发链接不得隐式刷新。客户或车辆尚未建档时按已确认的提交资料生成快照。公开展示只映射允许公开的字段。
 - Job 在应用本次档案修改后独立生成车行、客户、车辆三份快照。历史展示取当时的快照，跨工单检索使用稳定的档案 ID。删除、恢复、过户及解除关联都不重写快照。
 - 跨表引用使用含 `garage_id` 的复合外键。下列核心外键沿用 PostgreSQL 默认的 `NO ACTION`。快照不能替代外键，删除也不会清除快照中的个人资料。
 
@@ -524,31 +552,24 @@ GarageSettingsDTO.labourRateCents 为车行当前币种每小时含税人工费�
 
 - 车行、目录服务、客户、车辆、请求、报价、工单及三类单据明细统一使用可空的 `deleted_at`。NULL 表示未删除。车行删除限平台管理，不开放普通员工入口。营业时段、停业设置和字典可按外键约束物理清理。客户车辆关系用 `ended_at` 结束，阶段日志与审计日志保留。
 - 普通查询、公开链接、写入、容量、看板、计价与统计均排除已删除记录和被删除父单据下的记录。按车行隔离，校验车行未删除。查报价同时检查请求，查明细同时检查所属单据。历史单据按快照展示，不因引用的目录服务停用或主数据删除而消失。
-- Request Item 提交后保留，不开放独立删除。报价编辑移除的行写入删除时间，替换已发布明细前先按 §8.2 保存旧版。工单明细按 §6 的 PATCH 规则处理。同步后仅用未删除且参与计价的明细重算，校验明细版本。恢复父单不会恢复独立删除的行。
+- Request Item 提交后保留，不开放独立删除。报价编辑移除的行写入删除时间，已发布历史由 §8.2 的版本记录独立保留。工单明细按 §6 的 PATCH 规则处理。同步后仅用未删除且参与计价的明细重算，校验明细版本。恢复父单不会恢复独立删除的行。
 - 删除与恢复分别记录 DELETE、RESTORE，保存时间变化和操作人。统计示例：误建后删除的预约不占容量也不进取消率分母，正常取消且未删除的预约计入取消统计。
-- 请求提交、报价发布、工单新增项目时，分别保存目录名称、分类、计价方式、预计分钟数和本次单位。自定义行允许目录字段为空。实际描述与目录名称分开，按历史分类汇总，按车行和稳定的 `service_id` 追踪同一服务。
-- 已接受报价转单时复制来源行的服务快照、数量、单位、单价和税率，保留 `quote_item_id`。目录删除不阻止复制。编辑无关字段不得刷新历史快照。
+- 请求提交、报价新增明细、工单新增项目时，分别保存目录名称、分类、计价方式、预计分钟数和本次单位。RequestItemDTO.defaultVatRateBp 仅作当前建议税率。自定义行允许目录字段为空。实际描述与目录名称分开，按历史分类汇总，按车行和稳定的 `service_id` 追踪同一服务。
+- 已接受报价转单时复制来源行的服务快照、数量、单位、单价和税率，保留 `quote_item_id`。目录删除不阻止复制。编辑无关字段不得刷新历史快照。 已接受报价转单时，将 `quote_id` 和 `quoted_revision` 同时写入工单，按该版本快照中的原行 ID 关联并复制。若版本不存在、未接受或与当前报价不符返回 409。无报价时两列均空。
 - 工单进入 COLLECTED 时按 §7 同时保存未税额、VAT 和含税最终价。已删除行和取消行不参与汇总。阶段时间从 `job_status_change.changed_at` 读取。
 
 ### 8.2 操作审计
 
 - 业务写入与审计记录共用事务。按车行校验实体归属，以 `entity_type` 和 `entity_id` 标识对象。日志只追加，业务实体删除后仍保留审计记录，不建立多态外键。
 - 阶段变更同时写入阶段日志，保留必填的 `changed_by`。两类日志统一使用 `actor_type`。USER 从已验证的 Token 读取 `sub` 写入 `user_id`，并按可用声明保存姓名、角色及快照元数据。SYSTEM、无账号的 CUSTOMER 可不填用户 ID 和快照。不引入用户表，不接受客户端指定操作人。
-- 覆盖已发布报价前，将原报价编号、发布时间、状态、决定、三份业务快照、金额及有序明细完整写入 `changes_json.before`，再替换当前行。未发布草稿允许直接编辑。其他操作仅记录必要变更。禁止写入令牌、令牌哈希和访问凭证。
+- 正式版本是报价历史的唯一数据源。通用 audit_log 保存操作人、动作、版本号和必要变更，不再通过 REVISE 复制整单。版本无普通更新、删除或恢复接口。应用运行角色对版本表只授予 SELECT、INSERT 及必要的序列权限。
+- `snapshot_json` 使用 snake_case，保存 schema_version、snapshot_at、quote_number、revision、garage、customer、vehicle、customer_note、valid_until、currency、pricing 和有序 items。每行含原行 ID、服务 ID 和目录快照、描述、数量、单位、单价、税率、逐行税额、含税金额和顺序。pricing 含总额及 VAT 分组，与版本表金额列来自同一份计算结果。禁止保存内部备注及链接凭证。发布人身份独立保存，来源沿用已验证的身份上下文。
 
 ### 8.3 目标数据库结构
 
-开发阶段直接维护 [Flyway V1 初始化脚本](src/main/resources/db/migration/V1__init_schema.sql)，不维护旧库升级脚本。空库初始化可使用 Flyway 或[独立 PostgreSQL 脚本](GarageBirdBackend-V7.sql)，二选一。两种方式均包含 14 张业务表、2 张字典表和 77 条业务开发样例。测试数据另见 [JSON fixture](src/test/resources/garage-v7-fixture.json)。下方目标结构共 17 张表，含 16 张原表与 `audit_log`。删除凭据由原工单自身保留。
+开发阶段直接维护 [Flyway V1 初始化脚本](src/main/resources/db/migration/V1__init_schema.sql)，不维护旧库升级脚本。空库初始化可使用 Flyway 或[独立 PostgreSQL 脚本](GarageBirdBackend-V7.sql)，二选一。本节是全新开发库的目标 DDL，共 18 张表。仓库现有初始化文件尚未包含本轮版本改动。同步样例时先补齐报价快照，先插入发布版本再写关联工单。未发布草稿版本为 0，历史发布记录须有可核实的版本数据，不得将未知历史补成草稿。
 
 ```sql
-
-DROP SCHEMA public CASCADE;
-CREATE SCHEMA public;
-GRANT ALL ON SCHEMA public TO garagebird;
-GRANT ALL ON SCHEMA public TO public;
-
-
-
 CREATE TABLE garage (
   last_job_sequence bigint NOT NULL DEFAULT 0 CHECK (last_job_sequence >= 0),
   id bigint GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY,
@@ -796,10 +817,11 @@ CREATE TABLE quote (
   garage_id bigint NOT NULL,
   request_id bigint NOT NULL,
   quote_number varchar(48) NOT NULL,
+  revision integer NOT NULL DEFAULT 0 CHECK (revision >= 0),
   status varchar(40) NOT NULL DEFAULT 'DRAFT',
-  garage_snapshot_json jsonb,
-  customer_snapshot_json jsonb,
-  vehicle_snapshot_json jsonb,
+  garage_snapshot_json jsonb NOT NULL,
+  customer_snapshot_json jsonb NOT NULL,
+  vehicle_snapshot_json jsonb NOT NULL,
   currency varchar(3) NOT NULL,
   subtotal_cents bigint NOT NULL DEFAULT 0,
   vat_total_cents bigint NOT NULL DEFAULT 0,
@@ -819,6 +841,11 @@ CREATE TABLE quote (
   created_at timestamptz NOT NULL,
   updated_at timestamptz NOT NULL,
   CONSTRAINT uq_quote_tenant_id UNIQUE (garage_id, id),
+  CONSTRAINT ck_quote_first_revision CHECK ((revision = 0) = (first_published_at IS NULL)),
+  CONSTRAINT ck_quote_snapshot_objects CHECK (
+    jsonb_typeof(garage_snapshot_json) = 'object'
+    AND jsonb_typeof(customer_snapshot_json) = 'object'
+    AND jsonb_typeof(vehicle_snapshot_json) = 'object'),
   CONSTRAINT fk_quote_garage FOREIGN KEY (garage_id) REFERENCES garage (id),
   CONSTRAINT fk_quote_request FOREIGN KEY (garage_id, request_id) REFERENCES request (garage_id, id),
   CONSTRAINT ck_quote_subtotal_cents_nonneg CHECK (subtotal_cents >= 0),
@@ -857,6 +884,48 @@ CREATE TABLE quote_item (
 
 CREATE INDEX ix_quote_item_parent ON quote_item (garage_id, quote_id, sort_order);
 
+COMMENT ON COLUMN quote.revision IS '最近一次正式发布的版本号，未发布为 0';
+
+CREATE TABLE quote_revision (
+  id bigint GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY,
+  garage_id bigint NOT NULL REFERENCES garage (id),
+  quote_id bigint NOT NULL,
+  revision integer NOT NULL CHECK (revision > 0),
+  currency varchar(3) NOT NULL,
+  subtotal_cents bigint NOT NULL CHECK (subtotal_cents >= 0),
+  vat_total_cents bigint NOT NULL CHECK (vat_total_cents >= 0),
+  total_cents bigint NOT NULL CHECK (total_cents >= 0),
+  snapshot_json jsonb NOT NULL,
+  user_id varchar(255) NOT NULL,
+  user_snapshot_json jsonb NOT NULL,
+  published_at timestamptz NOT NULL,
+  CONSTRAINT uq_quote_revision UNIQUE (garage_id, quote_id, revision),
+  CONSTRAINT fk_revision_quote FOREIGN KEY (garage_id, quote_id) REFERENCES quote (garage_id, id),
+  CONSTRAINT ck_revision_amounts CHECK (subtotal_cents + vat_total_cents = total_cents),
+  CONSTRAINT ck_revision_payload CHECK (
+    jsonb_typeof(user_snapshot_json) = 'object'
+    AND jsonb_typeof(snapshot_json) = 'object'
+    AND snapshot_json ?& ARRAY['schema_version','snapshot_at','quote_number','revision','garage',
+                               'customer','vehicle','currency','pricing','items','valid_until']
+    AND snapshot_json->'revision' = to_jsonb(revision)
+    AND jsonb_typeof(snapshot_json->'items') = 'array'
+    AND jsonb_array_length(snapshot_json->'items') > 0)
+);
+
+COMMENT ON TABLE quote_revision IS '正式发布的不可变报价版本，按报价与发布序号唯一';
+COMMENT ON COLUMN quote_revision.id IS '版本记录主键';
+COMMENT ON COLUMN quote_revision.garage_id IS '所属车行';
+COMMENT ON COLUMN quote_revision.quote_id IS '所属报价，与车行组成复合外键';
+COMMENT ON COLUMN quote_revision.revision IS '正式发布序号，从 1 开始';
+COMMENT ON COLUMN quote_revision.currency IS '本版币种';
+COMMENT ON COLUMN quote_revision.subtotal_cents IS '本版未税总额，分';
+COMMENT ON COLUMN quote_revision.vat_total_cents IS '本版增值税总额，分';
+COMMENT ON COLUMN quote_revision.total_cents IS '本版含税总额，分';
+COMMENT ON COLUMN quote_revision.snapshot_json IS '完整对客报价、定价结果及有序明细快照';
+COMMENT ON COLUMN quote_revision.user_id IS '发布人身份标识，无本地用户外键';
+COMMENT ON COLUMN quote_revision.user_snapshot_json IS '发布时的操作人快照';
+COMMENT ON COLUMN quote_revision.published_at IS '本版正式发布时间';
+
 CREATE TABLE job (
   deleted_at timestamptz,
   id bigint GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY,
@@ -865,6 +934,7 @@ CREATE TABLE job (
   vehicle_id bigint NOT NULL,
   request_id bigint,
   quote_id bigint,
+  quoted_revision integer,
   garage_snapshot_json jsonb NOT NULL,
   customer_snapshot_json jsonb NOT NULL,
   vehicle_snapshot_json jsonb NOT NULL,
@@ -894,6 +964,9 @@ CREATE TABLE job (
   CONSTRAINT fk_job_vehicle FOREIGN KEY (garage_id, vehicle_id) REFERENCES vehicle (garage_id, id),
   CONSTRAINT fk_job_request FOREIGN KEY (garage_id, request_id) REFERENCES request (garage_id, id),
   CONSTRAINT fk_job_quote FOREIGN KEY (garage_id, quote_id) REFERENCES quote (garage_id, id),
+  CONSTRAINT ck_job_quote_version CHECK ((quote_id IS NULL) = (quoted_revision IS NULL)),
+  CONSTRAINT fk_job_quote_revision FOREIGN KEY (garage_id, quote_id, quoted_revision)
+    REFERENCES quote_revision (garage_id, quote_id, revision),
   CONSTRAINT ck_job_customer_snapshot_json_object CHECK (jsonb_typeof(customer_snapshot_json) = 'object'),
   CONSTRAINT ck_job_vehicle_snapshot_json_object CHECK (jsonb_typeof(vehicle_snapshot_json) = 'object'),
   CONSTRAINT ck_job_estimated_minutes_nonneg CHECK (estimated_minutes >= 0),
@@ -904,6 +977,7 @@ CREATE TABLE job (
 ALTER TABLE job ADD CONSTRAINT uq_job_number UNIQUE (garage_id, job_number);
 CREATE UNIQUE INDEX uq_job_request ON job (request_id) WHERE request_id IS NOT NULL;
 CREATE UNIQUE INDEX uq_job_quote ON job (quote_id) WHERE quote_id IS NOT NULL;
+COMMENT ON COLUMN job.quoted_revision IS '建单时客户已接受的报价版本号，无报价则为空';
 ALTER TABLE job ADD CONSTRAINT ck_job_odometer CHECK ((odometer_value IS NULL) = (odometer_unit IS NULL));
 ALTER TABLE job ADD CONSTRAINT ck_job_booked CHECK (stage <> 'BOOKED' OR (scheduled_date IS NOT NULL AND scheduled_bucket IS NOT NULL));
 CREATE INDEX ix_job_customer ON job (garage_id, customer_id, scheduled_date);
@@ -995,7 +1069,7 @@ CREATE INDEX ix_job_status_change_stage_time ON job_status_change (garage_id, to
 
 ### 9.1 业务关系
 
-两张图中，`customer_vehicle` 记录可结束的档案关系，`job` 直接关联本次送修客户和车辆。两者没有直接外键。概览省略部分指向车行的外键。工单通过 `job_item.service_id` 关联服务目录，自定义项目和独立人工项目可以不关联目录。
+图中 Request 与 Quote 的 1 对 0..1 关系仅计未删除报价。`customer_vehicle` 记录可结束的档案关系，`job` 直接关联本次送修客户和车辆。两者没有直接外键。概览省略部分指向车行的外键。工单通过 `job_item.service_id` 关联服务目录，自定义项目和独立人工项目可以不关联目录。
 
 ```mermaid
 erDiagram
@@ -1018,7 +1092,10 @@ erDiagram
     garage_service |o..o{ request_item : "目录服务"
 
     request ||..o| quote : "报价"
-    quote ||..o{ quote_item : "报价明细"
+    quote ||..o{ quote_item : "当前报价明细"
+    garage ||..o{ quote_revision : "所属车行"
+    quote ||..o{ quote_revision : "正式发布历史"
+    quote_revision |o..o| job : "建单使用的已接受版本"
     garage_service |o..o{ quote_item : "目录服务"
 
     request |o..o| job : "转为工单"
@@ -1035,7 +1112,7 @@ erDiagram
 
 - 新增按小时收费的独立人工项目时，车行设置 `garage.labour_rate_cents` 提供默认单价。工单将单价保存到 `job_item.unit_price_cents`，费率变更不影响历史明细。
 - 对于 `LABOUR` 且单位为 `HOUR` 的项目，`quantity_hundredths = 150` 表示计费 1.5 小时。`job.estimated_minutes` 只用于排程。
-- 每个项目使用自己的 `vat_rate_bp`。API 按行计算 `lineVatCents`，再按税率汇总为 `pricing.vatBreakdown`。这两个计算结果不单独存储。
+- 每个项目使用自己的 `vat_rate_bp`。API 按行计算 `lineVatCents`，再按税率汇总为 `pricing.vatBreakdown`。当前明细表不重复存储这两个结果，正式版本 JSON 保留发布时的计算结果。
 
 ```mermaid
 erDiagram
@@ -1064,7 +1141,10 @@ erDiagram
     request ||..o{ request_item : "需求明细"
     garage_service |o..o{ request_item : "目录服务"
     request ||..o| quote : "报价"
-    quote ||..o{ quote_item : "报价明细"
+    quote ||..o{ quote_item : "当前报价明细"
+    garage ||..o{ quote_revision : "所属车行"
+    quote ||..o{ quote_revision : "正式发布历史"
+    quote_revision |o..o| job : "建单使用的已接受版本"
     garage_service |o..o{ quote_item : "目录服务"
     customer ||..o{ job : "本次送修客户"
     vehicle ||..o{ job : "本次维修车辆"
@@ -1242,6 +1322,7 @@ erDiagram
         bigint garage_id FK
         bigint request_id FK
         varchar quote_number
+        integer revision "新增：最近正式发布版本号，未发布为 0"
         varchar status
         jsonb garage_snapshot_json "新增：车行信息快照"
         jsonb customer_snapshot_json "新增：客户信息快照"
@@ -1264,6 +1345,21 @@ erDiagram
         timestamptz public_token_expires_at
         timestamptz created_at
         timestamptz updated_at
+    }
+
+    quote_revision {
+        bigint id PK "新增：版本记录主键"
+        bigint garage_id FK "新增：所属车行"
+        bigint quote_id FK "新增：所属报价，与车行组成复合外键"
+        integer revision "新增：正式发布序号，从 1 开始"
+        varchar currency "新增：本版币种"
+        bigint subtotal_cents "新增：本版未税总额，分"
+        bigint vat_total_cents "新增：本版增值税总额，分"
+        bigint total_cents "新增：本版含税总额，分"
+        jsonb snapshot_json "新增：完整对客报价、定价结果及有序明细快照"
+        varchar user_id "新增：发布人身份标识，无本地用户外键"
+        jsonb user_snapshot_json "新增：发布时的操作人快照"
+        timestamptz published_at "新增：本版正式发布时间"
     }
 
     quote_item {
@@ -1293,6 +1389,7 @@ erDiagram
         bigint vehicle_id FK
         bigint request_id FK
         bigint quote_id FK
+        integer quoted_revision FK "新增：客户接受的报价版本号，无报价为空"
         jsonb garage_snapshot_json "新增：车行信息快照"
         jsonb customer_snapshot_json
         jsonb vehicle_snapshot_json
@@ -1365,41 +1462,7 @@ erDiagram
         varchar actor_type "新增：操作来源，USER、SYSTEM、CUSTOMER"
         varchar user_id "新增：已验证令牌中的用户标识，无外键，可空"
         jsonb user_snapshot_json "新增：操作时的用户信息快照，可空"
-        jsonb changes_json "新增：业务变更或历史报价内容，可空"
+        jsonb changes_json "新增：业务变更及相关版本号，可空"
         timestamptz created_at "新增：操作发生时间"
     }
-```
-
-
-```mermaid
-
-erDiagram
-    direction TB
-    garage ||..o{ garage_business_hours : "营业时段"
-    garage ||..o{ garage_closure : "停业记录"
-    garage ||..o{ garage_service : "服务目录"
-    garage ||..o{ customer : "客户档案"
-    garage ||..o{ vehicle : "车辆档案"
-    garage ||..o{ request : "业务请求"
-
-    customer ||..o{ customer_vehicle : "关联记录"
-    vehicle ||..o{ customer_vehicle : "关联记录"
-
-    customer |o..o{ request : "关联客户"
-    vehicle |o..o{ request : "关联车辆"
-    request ||..o{ request_item : "需求明细"
-    garage_service |o..o{ request_item : "目录服务"
-
-    request ||..o| quote : "报价"
-    quote ||..o{ quote_item : "报价明细"
-    garage_service |o..o{ quote_item : "目录服务"
-
-    request |o..o| job : "转为工单"
-    quote |o..o| job : "用于建单"
-    customer ||..o{ job : "工单客户"
-    vehicle ||..o{ job : "维修车辆"
-    job ||..o{ job_item : "维修明细"
-    job ||..o{ job_status_change : "阶段日志"
-    garage_service |o..o{ job_item : "目录服务"
-    quote_item |o..o{ job_item : "来源报价明细"
 ```
