@@ -64,12 +64,4 @@ public record QuoteDTO(
 
   public record GarageSnapshot(String name, String phone, String email, String addressLine1,
                                String addressLine2, String city, String county, String eircode) {}
-
-  public record RevisionSummary(Long quoteId, String quoteNumber, Integer revision, String currency,
-      Long subtotalCents, Long vatTotalCents, Long totalCents, Long previousTotalCents,
-      Long priceDifferenceCents, Instant publishedAt) {}
-
-  public record RevisionDetail(RevisionSummary summary, GarageSnapshot garage, ContactDTO customer,
-      VehicleIdentityDTO vehicle, List<QuoteItemDTO> items, PricingDTO pricing, String customerNote,
-      Instant validUntil) {}
 }

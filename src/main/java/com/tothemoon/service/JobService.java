@@ -289,7 +289,7 @@ public class JobService {
     if (acceptedQuote != null) {
       var version = quotes.revision(g, acceptedQuote.getId(), acceptedQuote.getRevision())
           .orElseThrow(() -> new ResponseStatusException(CONFLICT, "Missing accepted revision"));
-      published = QuoteMapper.restore(version.getPayload());
+      published = QuoteMapper.restore(version);
       var currentIds = quoteItems.findByGarageIdAndQuoteIdOrderBySortOrderAscIdAsc(g, acceptedQuote.getId())
           .stream().map(QuoteItemEntity::getId).toList();
       conflict(published.revision() == acceptedQuote.getRevision()

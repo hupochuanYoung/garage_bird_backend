@@ -60,7 +60,7 @@ public class QuoteWorkflowTest extends TestCase {
         case "revision" -> {
           int revision = (int) args[2];
           if (revision < 1 || revision > versions.size()) yield Optional.empty();
-          yield Optional.of(row(revision));
+          yield Optional.of(versions.get(revision - 1));
         }
         case "findGarageIdByPublicTokenHash" -> Optional.of(1L);
         case "findByPublicTokenHash" -> Optional.of(quote);
@@ -128,24 +128,6 @@ public class QuoteWorkflowTest extends TestCase {
       repository(JobRepository.class), null, null, new QuoteMapper(), new ObjectMapper(), origin);
   }
 
-  private QuoteRepository.RevisionRow row(int number) {
-    var published = QuoteMapper.restore(versions.get(number - 1));
-    return new QuoteRepository.RevisionRow() {
-      public Long getQuoteId() { return 3L; }
-      public String getQuoteNumber() { return published.quoteNumber(); }
-      public Integer getRevision() { return number; }
-      public String getCurrency() { return published.currency(); }
-      public Long getSubtotalCents() { return published.pricing().subtotalCents(); }
-      public Long getVatTotalCents() { return published.pricing().vatTotalCents(); }
-      public Long getTotalCents() { return published.pricing().totalCents(); }
-      public Long getPreviousTotalCents() {
-        return number == 1 ? null : QuoteMapper.restore(versions.get(number - 2)).pricing().totalCents();
-      }
-      public Instant getPublishedAt() { return published.snapshotAt(); }
-      public String getPayload() { return versions.get(number - 1); }
-    };
-  }
-
   public void testCreateCapturesBeforeInsertWithoutProfileIds() {
     creating = true;
     lines.clear();
@@ -162,7 +144,7 @@ public class QuoteWorkflowTest extends TestCase {
     assertEquals(draft.garage(), published.garage());
     assertEquals(draft.customer(), published.customer());
     assertEquals(draft.vehicle(), published.vehicle());
-    assertEquals(draft.pricing(), service.revision(1, 3, 1).pricing());
+    assertEquals(draft.pricing(), service.quote(1, 3, 1).pricing());
   }
 
   public void testEditingAndRepublishingRetainsOriginalHistory() {
@@ -181,12 +163,36 @@ public class QuoteWorkflowTest extends TestCase {
     var second = service.action(1, 3, publish, "staff");
     assertEquals(Integer.valueOf(2), second.revision());
     assertEquals("Original", second.garage().addressLine1());
-    assertNull(service.revision(1, 3, 1).summary().previousTotalCents());
-    assertEquals(Long.valueOf(0), service.revision(1, 3, 2).summary().priceDifferenceCents());
+    assertEquals(service.quote(1, 3, 1).pricing(), service.quote(1, 3, 2).pricing());
     lines.get(1).setDescription("Changed after publishing");
     var token = second.shareUrl().substring(second.shareUrl().lastIndexOf('/') + 1);
     assertEquals("Brake discs", service.publicQuote(token, null).items().get(0).description());
-    assertEquals(first.items(), service.revision(1, 3, 1).items());
+    assertEquals(first.items(), service.quote(1, 3, 1).items());
+  }
+
+  public void testExplicitRevisionAlwaysReadsPublishedSnapshot() {
+    var published = service.updateQuote(1, 3, edit, true);
+    service.updateQuote(1, 3, published, false);
+    quote.setCustomerNote("Unpublished changes");
+    var current = service.quote(1, 3, null);
+    assertEquals(QuoteStatus.DRAFT, current.status());
+    assertEquals("Unpublished changes", current.customerNote());
+    var history = service.quote(1, 3, 1);
+    assertEquals(current.revision(), history.revision());
+    assertEquals(QuoteStatus.PUBLISHED, history.status());
+    assertEquals(published.customerNote(), history.customerNote());
+    assertEquals(published.publishedAt(), history.publishedAt());
+    assertEquals(published.items(), history.items());
+    assertNull(history.shareUrl());
+    assertNull(history.decisionNote());
+    for (int revision : List.of(-1, 0, 2)) {
+      try {
+        service.quote(1, 3, revision);
+        fail("Invalid or missing revision");
+      } catch (ResponseStatusException expected) {
+        assertEquals(revision <= 0 ? 400 : 404, expected.getStatusCode().value());
+      }
+    }
   }
 
   public void testPriceDecreaseAndLinkRotation() throws Exception {
@@ -197,8 +203,8 @@ public class QuoteWorkflowTest extends TestCase {
       "unit":"JOB","vatRateBp":2300}],"validUntil":"%s"}
       """.formatted(first.items().get(0).id(), edit.validUntil()), QuoteDTO.class);
     service.updateQuote(1, 3, adjusted, true);
-    assertEquals(Long.valueOf(-2000), service.revision(1, 3, 2).summary().priceDifferenceCents());
-    assertEquals(Long.valueOf(12300), service.revision(1, 3, 1).pricing().totalCents());
+    assertEquals(Long.valueOf(10300), service.quote(1, 3, 2).pricing().totalCents());
+    assertEquals(Long.valueOf(12300), service.quote(1, 3, 1).pricing().totalCents());
     try {
       service.publicQuote(first.shareUrl().substring(first.shareUrl().lastIndexOf('/') + 1), true);
       fail();
@@ -304,7 +310,7 @@ public class QuoteWorkflowTest extends TestCase {
     assertEquals(23650L, dto.at("/pricing/totalCents").asLong());
     assertFalse(dto.has("totalCents"));
     assertEquals(1350L, dto.at("/items/1/lineVatCents").asLong());
-    assertEquals(saved.pricing(), service.quote(1, 3).pricing());
+    assertEquals(saved.pricing(), service.quote(1, 3, null).pricing());
   }
 
   public void testRepriceAndPublish() {

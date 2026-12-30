@@ -233,29 +233,12 @@ public class RequestQuoteService {
     return toPage(qr.filter(g, requestId, status, QuoteStatus.PUBLISHED, QuoteStatus.EXPIRED, now, createdFrom, createdBefore, pageable(p, size)), q -> quoteDto(q, false, null));
   }
 
-  public QuoteDTO quote(long g, long id) {
-    return quoteDto(qr.getOrThrow(g, id), true, null);
-  }
-
-  private QuoteDTO.RevisionSummary summary(QuoteRepository.RevisionRow row) {
-    Long previous = row.getPreviousTotalCents();
-    return new QuoteDTO.RevisionSummary(row.getQuoteId(), row.getQuoteNumber(), row.getRevision(),
-        row.getCurrency(), row.getSubtotalCents(), row.getVatTotalCents(), row.getTotalCents(), previous,
-        previous == null ? null : row.getTotalCents() - previous, row.getPublishedAt());
-  }
-
-  public PageDTO<QuoteDTO.RevisionSummary> revisions(long garageId, long quoteId, int page, int size) {
-    qr.getOrThrow(garageId, quoteId);
-    return toPage(qr.revisions(garageId, quoteId, pageable(page, size)), this::summary);
-  }
-
-  public QuoteDTO.RevisionDetail revision(long garageId, long quoteId, int revision) {
-    require(revision > 0, "Positive revision required");
-    qr.getOrThrow(garageId, quoteId);
-    var row = qr.revision(garageId, quoteId, revision).orElseThrow(Preconditions::missing);
-    var published = QuoteMapper.restore(row.getPayload());
-    return new QuoteDTO.RevisionDetail(summary(row), published.garage(), published.customer(),
-        published.vehicle(), published.items(), published.pricing(), published.customerNote(), published.validUntil());
+  public QuoteDTO quote(long garageId, long quoteId, Integer revision) {
+    require(revision == null || revision > 0, "Positive revision required");
+    var quote = qr.getOrThrow(garageId, quoteId);
+    if (revision == null) return quoteDto(quote, true, null);
+    var snapshot = qr.revision(garageId, quoteId, revision).orElseThrow(Preconditions::missing);
+    return qm.toHistorical(quote, QuoteMapper.restore(snapshot));
   }
 
   private List<QuoteItemEntity> setItems(QuoteEntity quote, QuoteDTO input) {
@@ -411,7 +394,7 @@ public class RequestQuoteService {
     if (!Boolean.TRUE.equals(garage.getActive()) || !Objects.equals(q.getPublicTokenHash(), hash(token)) || q.getPublicTokenExpiresAt() == null || !q.getPublicTokenExpiresAt().isAfter(Instant.now()) || !List.of(QuoteStatus.PUBLISHED, QuoteStatus.ACCEPTED, QuoteStatus.DECLINED).contains(q.getStatus()))
       throw missing();
     var version = qr.revision(garageId, q.getId(), q.getRevision()).orElseThrow(Preconditions::missing);
-    var published = QuoteMapper.restore(version.getPayload());
+    var published = QuoteMapper.restore(version);
     if (accept != null) decision(q, accept, "PORTAL", null, null);
     return qm.toPublic(q, published);
   }

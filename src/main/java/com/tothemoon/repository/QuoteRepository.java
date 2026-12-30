@@ -26,39 +26,11 @@ public interface QuoteRepository extends TenantRepository<QuoteEntity> {
       """, nativeQuery = true)
   int appendRevision(@Param("g") long garageId, @Param("id") long quoteId, @Param("payload") String payload);
 
-  interface RevisionRow {
-    Long getQuoteId();
-    String getQuoteNumber();
-    Integer getRevision();
-    String getCurrency();
-    Long getSubtotalCents();
-    Long getVatTotalCents();
-    Long getTotalCents();
-    Long getPreviousTotalCents();
-    Instant getPublishedAt();
-    String getPayload();
-  }
-
-  String SUMMARY = """
-      select current_version.quote_id as "quoteId", current_version.snapshot_json->>'quote_number' as "quoteNumber",
-          current_version.revision, current_version.currency, current_version.subtotal_cents as "subtotalCents",
-          current_version.vat_total_cents as "vatTotalCents", current_version.total_cents as "totalCents",
-          previous.total_cents as "previousTotalCents", current_version.published_at as "publishedAt"
-      """;
-  String HISTORY = """
-      from quote_revision current_version left join quote_revision previous
-        on previous.garage_id=current_version.garage_id and previous.quote_id=current_version.quote_id
-        and previous.revision=current_version.revision-1 and previous.currency=current_version.currency
-      where current_version.garage_id=:g and current_version.quote_id=:id
-      """;
-
-  @Query(value = SUMMARY + HISTORY + " order by current_version.revision desc",
-      countQuery = "select count(*) from quote_revision where garage_id=:g and quote_id=:id", nativeQuery = true)
-  Page<RevisionRow> revisions(@Param("g") long garageId, @Param("id") long quoteId, Pageable page);
-
-  @Query(value = SUMMARY + ", cast(current_version.snapshot_json as text) as payload " + HISTORY
-      + " and current_version.revision=:revision", nativeQuery = true)
-  Optional<RevisionRow> revision(@Param("g") long garageId, @Param("id") long quoteId,
+  @Query(value = """
+      select cast(snapshot_json as text) from quote_revision
+      where garage_id=:g and quote_id=:id and revision=:revision
+      """, nativeQuery = true)
+  Optional<String> revision(@Param("g") long garageId, @Param("id") long quoteId,
       @Param("revision") int revision);
 
   @Query(value = "select distinct quote_id from quote_revision where garage_id=:g and quote_id in (:ids)", nativeQuery = true)

@@ -11,6 +11,7 @@ import com.tothemoon.util.PricingCalculator.Summary;
 import java.util.stream.IntStream;
 import com.tothemoon.util.TextUtils;
 import com.tothemoon.enums.ServiceCategory;
+import com.tothemoon.enums.QuoteStatus;
 import com.tothemoon.enums.PricingType;
 import org.springframework.stereotype.Component;
 
@@ -83,6 +84,15 @@ public class QuoteMapper {
     } catch (JsonProcessingException failure) {
       throw new IllegalStateException("Cannot restore quote revision", failure);
     }
+  }
+
+  // Only immutable identity and creation metadata come from the parent quote.
+  public QuoteDTO toHistorical(QuoteEntity quote, PublishedQuote published) {
+    return new QuoteDTO(quote.getId(), quote.getRequestId(), published.pricing(), published.quoteNumber(),
+        published.currency(), published.customerNote(), null, null, null, null, QuoteStatus.PUBLISHED,
+        published.items(), published.validUntil(), quote.getCreatedAt(), published.snapshotAt(),
+        quote.getFirstPublishedAt(), null, null, null, false, null, published.revision(),
+        published.garage(), published.customer(), published.vehicle());
   }
 
   public PublicQuoteDTO toPublic(QuoteEntity quote, PublishedQuote published) {

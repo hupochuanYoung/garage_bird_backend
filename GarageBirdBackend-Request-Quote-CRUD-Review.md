@@ -29,7 +29,7 @@
 - **证据**　[RequestQuoteService.java L269–292](https://github.com/hupochuanYoung/garage_bird_backend/blob/7f4957b12fb5aec96d01df1fe9220135a749f1cf/src/main/java/com/tothemoon/service/RequestQuoteService.java#L269-L292) 只检查 firstPublishedAt。[QuoteEntity.java L116–127](https://github.com/hupochuanYoung/garage_bird_backend/blob/7f4957b12fb5aec96d01df1fe9220135a749f1cf/src/main/java/com/tothemoon/entity/QuoteEntity.java#L116-L127) 重置当前发布时间但保留首次发布时间。[QuoteRepository.java L17–31](https://github.com/hupochuanYoung/garage_bird_backend/blob/7f4957b12fb5aec96d01df1fe9220135a749f1cf/src/main/java/com/tothemoon/repository/QuoteRepository.java#L17-L31) 以 REVISE 记录替换前内容。
 - **复现**　发布 €230 的报价，PUT 保存 €250 草稿，再 PUT 保存 €260 草稿，均不发布。检查审计记录。
 - **实际影响**　第二次保存也会归档 €250 的未发布内容。REVISE 只能证明发生过编辑。首次发布后若从未编辑，也不会产生对应的完整 REVISE 快照。
-- **验收**　正式历史仍只有 €230 的第 1 版。发布 €260 后新增第 2 版，差额为 +€30。普通编辑仅记录操作，再次生成分享链接不增版。
+- **验收**　正式历史仍只有 €230 的第 1 版。发布 €260 后新增第 2 版，客户端比较两版总额得到 +€30。普通编辑仅记录操作，再次生成分享链接不增版。
 
 ## 3. 新版契约差距
 
@@ -65,7 +65,7 @@
 
 ### Q05 · 高 · 缺少正式版本与工单的确定关联
 
-当前只有报价 ID 和来源明细 ID，无法直接按发布序号检索历史。新增两个员工端 GET，见 V7 §2.6.1。接受第 2 版并建单后，验证 job.quoted_revision 为 2，来源报价与车行一致。变更工单明细不改写原版报价。无报价建单时 quote_id 与 quoted_revision 同时为空。
+基线只有报价 ID 和来源明细 ID，无法按发布序号检索历史。修订后复用员工端 `GET /quotes/{id}`，可选 `?revision=2`，两种查询均返回 `QuoteDTO`，见 V7 §2.6.1。接受第 2 版并建单后，验证 job.quoted_revision 为 2，来源报价与车行一致。变更工单明细不改写原版报价。无报价建单时 quote_id 与 quoted_revision 同时为空。
 
 ### Q06 · 中 · 版本表落地后需补充删除校验
 
@@ -76,8 +76,9 @@
 | 用例 | 期望 |
 |---|---|
 | 请求提交后修改客户、车辆或目录，再查看请求 | 提交快照不变，内部备注仅员工可见 |
-| 初次发布后改备注，价格不变，再次正式发布 | 两个版本，差额 0，原有效明细 ID 未变 |
-| 连续改价、降价和跨页查询 | 仅正式发布增版，降价为负，分页边界仍和上一版比较 |
+| 初次发布后改备注，价格不变，再次正式发布 | 两个版本的总额相同，原有效明细 ID 未变 |
+| 连续改价后按版本读取 | 仅正式发布增版，前端可比较同币种的两版 pricing.totalCents |
+| 发布后编辑草稿，不再发布 | 无参数读取草稿，指定最近版号仍读取已发布内容。不可返回草稿备注或当前操作链接。 |
 | 并发发布同一草稿，或发布后重试 PUBLISH | 一条正式记录，版本号连续，不重复生成正式记录 |
 | 发布中途失败 | 无残留版本，无半更新的链接、请求状态或报价金额 |
 | 旧链接确认、跨车行查看版本、读取不存在版本 | 拒绝访问，不改变决定及工单 |

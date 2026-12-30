@@ -2,16 +2,16 @@
 
 Java 17 · Spring Boot 3.4.1 · JPA · PostgreSQL · Flyway。V7 是业务契约版本，HTTP 前缀沿用 `/api/v1`。仅面向全新开发库。
 
-> **报价版本与快照**　V7 共  18 张表、44 个接口。新增 `quote_revision`，每次正式发布只写一份不可变快照。十张业务表继续以 `deleted_at` 独立管理删除。旧实现缺陷与回归用例见 [Request / Quote CRUD 审查](GarageBirdBackend-Request-Quote-CRUD-Review.md)。
+> **报价版本与快照**　V7 共 18 张表、42 个接口。新增 `quote_revision`，每次正式发布只写一份不可变快照。十张业务表继续以 `deleted_at` 独立管理删除。旧实现缺陷与回归用例见 [Request / Quote CRUD 审查](GarageBirdBackend-Request-Quote-CRUD-Review.md)。
 
 ## 1. 变更与统计
 
 | 项目 | V6 重构前工作区 | V7 |
 |---|---:|---:|
-| HTTP 方法与路径组合 | 44 | 44 |
+| HTTP 方法与路径组合 | 44 | 42 |
 | 顶层 DTO | 22 | 23 |
-| 嵌套 record | 7 | 16 |
-| DTO 合计 | 29 | 39 |
+| 嵌套 record | 7 | 14 |
+| DTO 合计 | 29 | 37 |
 | Java enum 类型 | 23 | 20 |
 | Controller | 9 | 8 |
 | 业务 Service | 4 | 4 |
@@ -26,7 +26,7 @@ V7 接口与 DTO 按下文的目标接口清单和字段字典统计，枚举按
 | Vehicle | 7 → 5 | 车辆详情含客户关系，新增品牌车型字典查询，支持受限删除 |
 | Garage Service | 4 → 4 | 目录列表已返回完整字段，直接编辑选中项，删除单项 GET，支持受限删除 |
 | Request | 4 → 5 | 录入、分页、详情、备注与关闭，支持受限删除 |
-| Quotation | 5 → 8 | 当前报价、增量编辑、发布与决定、版本列表和历史详情、受限删除 |
+| Quotation | 5 → 6 | 当前报价、增量编辑、发布与决定、按版本读取历史详情、受限删除 |
 | Booking / Job | 7 → 9 | 资料与明细共用 PATCH，改期与阶段变更分别校验，支持受限删除 |
 | Dashboard | 1 → 1 | 保留一次读取，合并到 GarageController |
 | Portal | 6 → 5 | 接受和拒绝统一为一次决策操作 |
@@ -93,31 +93,24 @@ V7 接口与 DTO 按下文的目标接口清单和字段字典统计，枚举按
 | 方法 | 路径 | 作用 | 使用场景 | Query | Request DTO | Response DTO | 成功码 |
 |---|---|---|---|---|---|---|---|
 | GET | `/api/v1/garages/{garageId}/quotes` | 按请求或报价状态分页查询报价 | 报价列表筛选已发布报价，或按 `requestId` 查询该请求的唯一报价。可按创建时间筛选，createdFrom 含起点，createdBefore 不含终点，均为 ISO 8601 Instant，在分页前生效。 | requestId, status, createdFrom, createdBefore, page, size | `—` | `PageDTO<QuoteDTO>` | 200 |
-| GET | `/api/v1/garages/{garageId}/quotes/{id}` | 读取报价明细和决策记录 | 员工打开报价，核对逐项价格、税额及客户答复。 | — | `—` | `QuoteDTO` | 200 |
+| GET | `/api/v1/garages/{garageId}/quotes/{id}` | 读取当前报价或指定发布版本 | 不传参数查看当前内容和决定，指定版本查看当时的报价。 | revision 可选，正整数 | `—` | `QuoteDTO` | 200 |
 | POST | `/api/v1/garages/{garageId}/requests/{requestId}/quotes` | 创建请求的唯一未删除报价 | 创建时保存完整快照，可同事务发布。重复创建返回 409。 | publish=false | `QuoteDTO` | `QuoteDTO` | 201 |
 | PUT | `/api/v1/garages/{garageId}/quotes/{id}` | 修改原报价并重算金额 | 调整服务、数量、单价、备注或有效期，提交完整列表，已有行带 id，按行增量同步。可同时重新发布。 | publish=false | `QuoteDTO` | `QuoteDTO` | 200 |
 | POST | `/api/v1/garages/{garageId}/quotes/{id}/actions` | 发布报价、代录接受或拒绝、取消报价或重发链接 | 客户电话答复时记录联系渠道和备注。原链接需要更换时执行 `REISSUE_LINK`。 | — | `QuoteActionDTO` | `QuoteDTO` | 200 |
-| GET | `/api/v1/garages/{garageId}/quotes/{id}/revisions` | 新增：正式版本列表 | 按版本号降序查看金额变化 | page=0, size=20 | — | `PageDTO<QuoteDTO.RevisionSummary>` | 200 |
-| GET | `/api/v1/garages/{garageId}/quotes/{id}/revisions/{revision}` | 新增：历史版本详情 | 还原客户当时收到的报价 | — | — | `QuoteDTO.RevisionDetail` | 200 |
 
 #### 2.6.1 版本查询与访问边界
 
-- 两个接口均复用 QuoteController、RequestQuoteService 和员工权限。按车行、可见请求及未删除报价校验归属。无权限返回 403，跨车行、不可见单据或指定版本不存在返回 404。版本号须为正整数，分页规则同 §2，非法参数返回 400。
-- 从未发布过的报价返回空页。编辑中的草稿不进入历史列表。按同一报价的版本 n 与 n−1 计算含税差额，首版两个比较字段均为 null，相同总价差额为 0。先计算再分页，禁止将不同币种金额直接相减。
-- 详情只读版本记录，禁止拼接当前目录、当前报价行或实时客户资料。历史版本不返回可操作链接、内部备注、令牌、摘要凭证或操作人原始声明。公开链接只显示当前有效令牌对应的已发布版本，不接受客户端选择旧版。
-- 以下为 `GET .../quotes/101/revisions?page=0&size=1` 的响应示例。金额以分为单位，第二版比第一版增加 €20。
+报价详情始终返回 `QuoteDTO`，明细沿用 `QuoteDTO.QuoteItemDTO`。版本号直接对应 ER 中的 `quote.revision` 和 `quote_revision.revision`。不提供独立的版本列表或版本详情路由。
 
-```json
-{
-  "items": [{
-    "quoteId": 101, "quoteNumber": "Q-0001", "revision": 2,
-    "currency": "EUR", "subtotalCents": 22026, "vatTotalCents": 2974,
-    "totalCents": 25000, "previousTotalCents": 23000,
-    "priceDifferenceCents": 2000, "publishedAt": "2026-12-29T10:00:00Z"
-  }],
-  "page": 0, "size": 1, "totalElements": 2, "totalPages": 2
-}
-```
+| 员工端请求（省略车行前缀） | 数据来源及含义 |
+|---|---|
+| `GET /quotes/101` | 读取当前 quote 和有效 quote_item，可包含正在编辑的草稿。revision 表示最近正式发布的版本号，0 表示从未发布。 |
+| `GET /quotes/101?revision=1` | 读取本车行该报价的第 1 版 snapshot_json。即使版本号等于当前 revision，也始终读取正式发布快照。 |
+
+- 两种查询均校验员工权限、车行归属、请求和报价可见性。无权限返回 403，跨车行、不可见单据或版本不存在返回 404。版本号为 0、负数或非整数返回 400。
+- 历史响应保留报价 ID、请求 ID、创建时间及首次发布时间。status 为发布时的 PUBLISHED，publishedAt 为该版发布时间。金额、币种、有效期、客户备注、车行、客户、车辆及有序明细来自该版快照。后续决定、取消原因、操作链接及内部信息不返回。
+- 前端可按 1 到当前 revision 选择正式版本。需要比较价格时，读取两版 `pricing.totalCents` 后按同一币种计算差额。服务端不增加比较字段。
+- 公开链接只显示当前有效令牌对应的已发布版本，不接受客户端选择旧版。
 
 ### 2.7 请求
 
@@ -207,8 +200,6 @@ DELETE /api/v1/garages/1/quotes?ids=201&ids=202
 | `QuoteDTO` | `Long id` RO · `Long requestId` RO · `PricingDTO pricing` RO · `String quoteNumber` RO · `String currency` RO · `String customerNote` · `String decisionActor` RO · `String decisionNote` RO · `String cancellationReason` RO · `String shareUrl` RO · `QuoteStatus status` RO · `List<QuoteItemDTO> items` · `Instant validUntil` · `Instant createdAt` RO · `Instant publishedAt` RO · `Instant firstPublishedAt` RO · `Instant acceptedAt` RO · `Instant declinedAt` RO · `ContactChannel decisionChannel` RO · `Boolean deleted` RO · `Instant deletedAt` RO · `Integer revision` RO · `GarageSnapshot garage` RO · `ContactDTO customer` RO · `VehicleIdentityDTO vehicle` RO |
 | `QuoteDTO.QuoteItemDTO` | `Long id`（仅 PUT 识别原行） · `Long serviceId` · `Long unitPriceCents` · `Long lineTotalCents` RO · `Long lineVatCents` RO · `String description` · `Integer quantityHundredths` · `Integer vatRateBp` · `ItemUnit unit` · `Boolean deleted` RO · `Instant deletedAt` RO · `String serviceName` RO · `ServiceCategory serviceCategory` RO · `PricingType pricingType` RO · `Integer estimatedMinutes` RO |
 | `QuoteDTO.GarageSnapshot` | 只读 · `String name` · `String phone` · `String email` · `String addressLine1` · `String addressLine2` · `String city` · `String county` · `String eircode` |
-| `QuoteDTO.RevisionSummary` | 只读 · `Long quoteId` · `String quoteNumber` · `Integer revision` · `String currency` · `Long subtotalCents` · `Long vatTotalCents` · `Long totalCents` · `Long previousTotalCents` · `Long priceDifferenceCents` · `Instant publishedAt` |
-| `QuoteDTO.RevisionDetail` | 只读 · `RevisionSummary summary` · `GarageSnapshot garage` · `ContactDTO customer` · `VehicleIdentityDTO vehicle` · `List<QuoteItemDTO> items` · `PricingDTO pricing` · `String customerNote` · `Instant validUntil` |
 | `RequestDTO` | `Long id` RO · `Long customerId` RO · `Long vehicleId` RO · `Long latestQuoteId` RO · `Long latestQuoteTotalCents` RO · `String requestNumber` RO · `String displayStatus` RO · `String customerNote` · `String internalNote` RO · `RequestType type` · `RequestStatus status` RO · `RequestSource source` RO · `ContactChannel contactChannel` · `ContactDTO customer` · `VehicleIdentityDTO vehicle` · `List<RequestItemDTO> items` · `LocalDate preferredDate` · `BookingBucket preferredBucket` · `QuoteStatus latestQuoteStatus` RO · `Instant latestQuoteValidUntil` RO · `Instant createdAt` RO · `RequestClosedReason closedReason` RO · `Boolean deleted` RO · `Instant deletedAt` RO |
 | `RequestDTO.RequestItemDTO` | `Long serviceId` · `String description` · `String note` · `Integer quantityHundredths` · `Integer defaultVatRateBp` RO · `Boolean deleted` RO · `Instant deletedAt` RO · `String serviceName` RO · `ServiceCategory serviceCategory` RO · `PricingType pricingType` RO · `Integer estimatedMinutes` RO · `ItemUnit unit` RO |
 | `RequestUpdateDTO` | `RequestStatus status` · `RequestClosedReason closedReason` · `String internalNote` |
