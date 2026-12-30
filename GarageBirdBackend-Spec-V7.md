@@ -79,7 +79,7 @@ V7 使用 16 张表、37 个 HTTP 接口。门户询价与预约共用 Quote，�
 |---|---|---|---|---|---|---|---|
 | GET | `/api/v1/public/garages/{publicGarage}` | 读取车行公开资料、营业时间和对外服务 | 客户打开车行主页，查看地址、服务价格及哪些项目可在线预约。 | — | `—` | `PublicGarageDTO` | 200 |
 | GET | `/api/v1/public/garages/{publicGarage}/availability` | 查询客户可选的日期和时段 | 客户填写预约表单时，按日历显示范围加载可选时段。 | from, to | `—` | `List<AvailabilityDTO>` | 200 |
-| POST | `/api/v1/public/garages/{publicGarage}/quotes` | 提交询价或预约申请 | 仅采用客户资料、车辆、需求、联系偏好、期望时段、服务和数量。 | — | `QuoteDTO` | `PublicQuoteReceiptDTO` | 201 |
+| POST | `/api/v1/public/garages/{publicGarage}/quotes` | 提交询价或预约申请 | 仅采用客户资料、车辆、需求、可选留言 quoteNote、联系偏好、期望时段、服务和数量。 | — | `QuoteDTO` | `PublicQuoteReceiptDTO` | 201 |
 | GET | `/api/v1/public/quotes/{token}` | 通过分享令牌读取公开报价 | 客户打开报价链接，核对项目、含税总价和有效期。 | — | `—` | `PublicQuoteDTO` | 200 |
 | POST | `/api/v1/public/quotes/{token}/decision` | 记录客户对报价的决定 | 客户点击接受时传 `accept=true`，拒绝时传 `accept=false`。接受后仍需车行建单。 | accept | `—` | `PublicQuoteDTO` | 200 |
 
@@ -346,7 +346,7 @@ GET settings 返回按星期和开始时间排序的全部营业区间，以及�
 - 门户来源固定为 WEBSITE，提交后为 PENDING。员工创建默认 APP，可指定 PHONE 或 WALK_IN，默认 DRAFT。两者都要求 type、customer、vehicle 和非空 items。客户须提供电话或邮箱。contactChannel 可选，EMAIL 要求邮箱，PHONE 或 WHATSAPP 要求电话。
 - QUOTE 可省略期望时间。preferredDate 与 preferredBucket 必须成对出现，BOOKING 两项必填。期望时间不占容量，客户同意价格后由员工在建单时校验并确认 scheduledDate 和 scheduledBucket。
 - 门户只可选择启用、公开、有目录价及税率的本车行服务，BOOKING 还需允许在线预约。FREE 价格为 0。FROM 仅供初步估算，员工须审核后发布。无目录价服务仅员工可选择并提供价格。缺少目录税率时不能新增报价行。
-- customerNote 保存最初需求，quoteNote 是面向客户的报价说明，internalNote 只用于员工详情。门户提交时保存经服务端定价的 intake_snapshot。回执 accepted 仅表示收到提交，未接受报价。
+- customerNote 保存最初需求，quoteNote 是客户和员工均可填写的公开留言，随正式报价发布。门户可省略或留空。员工更新时省略或传 null 保留原值，传空字符串清除，填写新内容会替换原留言。internalNote 和 validUntil 仅员工可设置。门户目录价仅作参考。提交咨询时按目录计算待审核报价，不额外保存整份初步报价。员工可调整本次单价，客户确认以正式发布版本为准。回执 accepted 仅表示收到提交，未接受报价。
 
 门户示例，提交至 `POST /api/v1/public/garages/1/quotes`：
 
@@ -357,11 +357,14 @@ GET settings 返回按星期和开始时间排序的全部营业区间，以及�
   "vehicle": {"make": "Volkswagen", "model": "Polo"},
   "contactChannel": "PHONE",
   "customerNote": "Please check the engine warning light.",
+  "quoteNote": "Please include parts in the estimate.",
   "items": [{"serviceId": 4, "quantityHundredths": 100}]
 }
 ```
 
 ### 6.2 报价编辑与发布
+
+报价号 `quoteNumber` 按车行独立递增。门户与员工共用同一计数器，创建时在车行写锁下递增 `garage.last_quote_sequence`，与报价一起提交或回滚。接口返回纯数字字符串，从 `0001` 开始，超过四位继续增长。改价和重新发布保留编号，软删除不回收编号。导入数据时计数器须至少等于该车行历史最大报价号。公开链接仍使用独立随机令牌。
 
 | 操作 | 条件和结果 |
 |---|---|
@@ -639,6 +642,7 @@ erDiagram
     job ||..o{ job_status_change : "阶段日志"
 
     garage {
+        bigint last_quote_sequence
         bigint last_job_sequence
         bigint id PK "数据库自增主键"
         varchar name
@@ -772,7 +776,6 @@ erDiagram
         text quote_note
         timestamptz closed_at
         varchar closed_reason
-        jsonb intake_snapshot
         varchar quote_number
         integer revision "新增：最近正式发布版本号，未发布为 0"
         varchar status

@@ -82,7 +82,7 @@
 | POST /jobs | CreateJobDTO | 从报价建单时校验 acceptedQuoteId、归属、版本及预约容量 |
 
 - [ ] 删除 `request`、`request_item` 和相应接口、DTO、实体及 Repository。移除 Quote、Job 的 `request_id`、外键、唯一索引和依赖 Request 的查询条件。同步修改检索、看板、权限、删除检查和建单幂等逻辑。
-- [ ] 将类型、来源、联系偏好、期望日期与时段、原始需求、内部备注和关闭信息移入 Quote。保留独立报价说明。原始门户输入如需完整还原，建议首次提交时写入只读 `intake_snapshot`，不把初步报价记为正式版本。
+- [ ] 将类型、来源、联系偏好、期望日期与时段、原始需求、内部备注和关闭信息移入 Quote。保留独立报价说明。网站价格仅供参考，保留客户留言和服务快照，不另存整份初步报价。正式发布才记录版本。
 - [ ] 扩展 `GarageServiceEntity.snapshot()`、`ServiceDTO.ServiceSnapshot`、映射和样例数据。保持 `quote_item.unit_price_cents`、`vat_rate_bp` 非空。服务端从目录赋税率，移除对客户端税率必填的依赖，禁止 `QuoteMapper.applyItem` 回写输入税率。
 - [ ] 员工完整回传原 DTO 时接受相同税率，传入不同税率返回 400。若需识别篡改，不可仅依赖 Jackson 的 READ_ONLY 静默忽略。门户传入的价格、税率均不得影响落库。
 - [ ] 原行使用所属报价下的有效 ID 匹配。重复 ID 返回 400，跨车行、跨报价、已删除 ID 返回 404。校验失败整单回滚。不得通过新行提交自定义税率。

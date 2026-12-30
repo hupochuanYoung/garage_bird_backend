@@ -63,10 +63,6 @@ public class QuoteEntity {
   @Enumerated(EnumType.STRING)
   private QuoteClosedReason closedReason;
 
-  @org.hibernate.annotations.JdbcTypeCode(org.hibernate.type.SqlTypes.JSON)
-  @Column(columnDefinition = "jsonb")
-  private java.util.Map<String, Object> intakeSnapshot;
-
   @Column(name = "quote_number", nullable = false, length = 48)
   private String quoteNumber;
 

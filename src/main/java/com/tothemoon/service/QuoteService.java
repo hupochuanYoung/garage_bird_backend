@@ -145,7 +145,9 @@ public class QuoteService {
     quote.setSource(portal ? IntakeSource.WEBSITE : Objects.requireNonNullElse(input.source(), IntakeSource.APP));
     quote.setStatus(portal ? QuoteStatus.PENDING : QuoteStatus.DRAFT);
     quote.setCurrency(garage.getCurrency());
-    quote.setQuoteNumber("Q-" + UUID.randomUUID());
+    long nextQuoteNumber = Math.incrementExact(garage.getLastQuoteSequence());
+    garage.setLastQuoteSequence(nextQuoteNumber);
+    quote.setQuoteNumber(String.format(Locale.ROOT, "%04d", nextQuoteNumber));
     quote.setCustomerNote(input.customerNote());
     quote.setGarageSnapshot(Snapshots.garage(garage, Instant.now()));
     quote.setCustomerSnapshot(snapshot(input.customer()));
@@ -249,12 +251,8 @@ public class QuoteService {
     quote.setSubtotalCents(pricing.subtotalCents());
     quote.setVatTotalCents(pricing.vatTotalCents());
     quote.setTotalCents(pricing.totalCents());
-    if (portal) {
-      // Snapshot only server-resolved fields. Never persist portal-supplied prices or internal notes.
-      var intake = snapshot(qm.toDto(quote, lines, pricing, null));
-      quote.setIntakeSnapshot(intake);
-    } else {
-      quote.setQuoteNote(input.quoteNote());
+    if (input.quoteNote() != null) quote.setQuoteNote(TextUtils.trimToNull(input.quoteNote()));
+    if (!portal) {
       quote.setInternalNote(input.internalNote());
       quote.setValidUntil(input.validUntil());
     }

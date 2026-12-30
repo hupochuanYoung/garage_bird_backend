@@ -23,6 +23,7 @@ public class GarageEntity {
   @jakarta.persistence.Column(name = "deleted_at")
   private java.time.Instant deletedAt;
   private long lastJobSequence;
+  private long lastQuoteSequence;
 
 
   @Id

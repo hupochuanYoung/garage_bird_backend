@@ -116,7 +116,7 @@ public class QuoteWorkflowTest extends TestCase {
     quote.setCurrency("EUR");
     quote.setGarageId(1L);
     quote.setId(3L);
-    quote.setQuoteNumber("Q-3");
+    quote.setQuoteNumber("0003");
     quote.setStatus(QuoteStatus.PUBLISHED);
     quote.setPublicTokenHash("old");
     var original = new QuoteItemEntity();
@@ -143,15 +143,48 @@ public class QuoteWorkflowTest extends TestCase {
         new ObjectMapper().findAndRegisterModules(), user, origin);
   }
 
-  public void testPortalUsesCatalogueAndFreezesIntake() {
+  public void testPortalAndStaffShareQuoteSequenceBeyondFourDigits() {
+    lines.clear();
+    garage.setLastQuoteSequence(9998);
+    service.submitPublic(1, edit);
+    assertEquals("9999", created.getQuoteNumber());
+    lines.clear();
+    assertEquals("10000", service.createQuote(1, edit, false).quoteNumber());
+    assertEquals(10000L, garage.getLastQuoteSequence());
+  }
+
+  public void testPortalUsesCataloguePriceWithoutPublishing() {
     lines.clear();
     service.submitPublic(1, edit);
     assertEquals(QuoteStatus.PENDING, created.getStatus());
     assertEquals(IntakeSource.WEBSITE, created.getSource());
     assertNull(created.getValidUntil());
-    assertNotNull(created.getIntakeSnapshot());
+    assertEquals(0, created.getRevision());
+    assertNull(created.getQuoteNote());
+    assertNull(created.getInternalNote());
+    assertEquals(edit.customerNote(), created.getCustomerNote());
     assertEquals(Long.valueOf(24600), created.getTotalCents());
     assertTrue(versions.isEmpty());
+  }
+
+  public void testPortalQuoteNoteSurvivesStaffPricingAndPublication() throws Exception {
+    lines.clear();
+    var json = new ObjectMapper().findAndRegisterModules();
+    com.fasterxml.jackson.databind.node.ObjectNode fields = json.valueToTree(edit);
+    fields.put("quoteNote", "  Please include parts.  ");
+    fields.put("customerNote", "Squeaking brakes");
+    fields.put("internalNote", "Forged");
+    service.submitPublic(1, json.treeToValue(fields, QuoteDTO.class));
+    assertNull(created.getInternalNote());
+    assertNull(created.getValidUntil());
+    assertEquals("Please include parts.", created.getQuoteNote());
+    fields.remove("quoteNote");
+    fields.remove("internalNote");
+    ((com.fasterxml.jackson.databind.node.ObjectNode) fields.at("/items/0")).put("description", catalog.getName());
+    ((com.fasterxml.jackson.databind.node.ObjectNode) fields.at("/items/0")).put("id", lines.get(0).getId());
+    var result = service.updateQuote(1, 3, json.treeToValue(fields, QuoteDTO.class), true);
+    assertEquals("Squeaking brakes", result.customerNote());
+    assertEquals("Please include parts.", service.quote(1, 3, 1).quoteNote());
   }
 
   public void testBookingRequiresSlotAndVat() throws Exception {
@@ -179,6 +212,9 @@ public class QuoteWorkflowTest extends TestCase {
     var line = (com.fasterxml.jackson.databind.node.ObjectNode) tree.at("/items/0");
     line.put("unitPriceCents", 5535).remove("vatRateBp");
     var second = service.updateQuote(1, 3, json.treeToValue(tree, QuoteDTO.class), true);
+    assertEquals("0001", first.quoteNumber());
+    assertEquals(first.quoteNumber(), second.quoteNumber());
+    assertEquals(1L, garage.getLastQuoteSequence());
     assertEquals(Long.valueOf(11070), second.pricing().totalCents());
     assertEquals(Long.valueOf(2070), second.pricing().vatTotalCents());
     assertEquals(Integer.valueOf(2300), second.items().get(0).vatRateBp());
@@ -386,7 +422,7 @@ public class QuoteWorkflowTest extends TestCase {
 
   public void testRepriceAndPublish() {
     var result = service.updateQuote(1, 3, edit, true);
-    assertEquals("Q-3", result.quoteNumber());
+    assertEquals("0003", result.quoteNumber());
     assertNotNull(lines.get(0).getDeletedAt());
     assertNotNull(result.firstPublishedAt());
     assertNotNull(quote.getGarageSnapshot());
