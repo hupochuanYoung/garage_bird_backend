@@ -87,10 +87,10 @@ V7 使用 16 张表、37 个 HTTP 接口。门户询价与预约共用 Quote，�
 
 | 方法 | 路径 | 作用 | 使用场景 | Query | Request DTO | Response DTO | 成功码 |
 |---|---|---|---|---|---|---|---|
-| GET | `/api/v1/garages/{garageId}/quotes` | 报价收件箱 | 搜索编号、客户或车辆，创建时间前闭后开。status 支持逗号分隔的多选（如 DRAFT,PUBLISHED），省略时不限状态。按有效状态匹配任一选项后分页。列表含客户联系方式和车辆摘要（车牌、注册国家、品牌、车型），不含 VIN 或明细。 | type, source, search, status, createdFrom, createdBefore, page, size | — | `PageDTO<QuoteDTO>` | 200 |
+| GET | `/api/v1/garages/{garageId}/quotes` | 报价收件箱 | 搜索编号、客户或车辆，创建时间前闭后开。status 支持逗号分隔的多选（如 DRAFT,PUBLISHED），省略时不限状态。按有效状态匹配任一选项后分页。每条记录的 customer 和 vehicle 与详情使用相同快照，包含姓名、电话、邮箱及已记录的车牌、注册国家、品牌、车型、版本、VIN、年份、排量、燃料类型和变速箱。空字段省略，不返回报价明细。 | type, source, search, status, createdFrom, createdBefore, page, size | — | `PageDTO<QuoteDTO>` | 200 |
 | GET | `/api/v1/garages/{garageId}/quotes/{id}` | 读取当前报价或指定发布版本 | 不传参数查看当前内容和决定，指定版本查看当时的报价。 | revision 可选，正整数 | `—` | `QuoteDTO` | 200 |
 | POST | `/api/v1/garages/{garageId}/quotes` | 员工新建报价 | 新编号，默认草稿。 | publish=false | `QuoteDTO` | `QuoteDTO` | 201 |
-| PUT | `/api/v1/garages/{garageId}/quotes/{id}` | 修改原报价并重算金额 | 调整单价、报价说明、偏好或有效期，提交完整列表，已有行带 id，按行增量同步。可同时重新发布。 | publish=false | `QuoteDTO` | `QuoteDTO` | 200 |
+| PUT | `/api/v1/garages/{garageId}/quotes/{id}` | 修改原报价并重算金额 | 调整数量、单价、报价说明、偏好或有效期，提交完整列表，已有行带 id，按行增量同步。可同时重新发布。 | publish=false | `QuoteDTO` | `QuoteDTO` | 200 |
 | POST | `/api/v1/garages/{garageId}/quotes/{id}/actions` | 发布报价、代录接受或拒绝、关闭、取消报价或重发链接 | 客户电话答复时记录联系渠道和备注。原链接需要更换时执行 `REISSUE_LINK`。 | — | `QuoteActionDTO` | `QuoteDTO` | 200 |
 
 #### 2.6.1 版本查询与访问边界
@@ -375,7 +375,7 @@ GET settings 返回按星期和开始时间排序的全部营业区间，以及�
 | ACCEPT / DECLINE | 有效正式报价，员工代录须给 contactChannel 和 note，客户通过当前令牌决定。 |
 | REISSUE_LINK | 仅有效 PUBLISHED，撤销旧链接，不增版。 |
 
-- POST 明细不携带 ID。PUT 传完整列表，已有行按 ID 匹配，只允许修改 unitPriceCents 及列表位置。重复 ID 返回 400，跨报价、跨车行和已删除 ID 返回 404。省略旧行会软删除，无 ID 表示新选服务。换服务或数量须移除再新增。客户、车辆、车行、币种、来源、最初需求和目录快照均不刷新。
+- POST 明细不携带 ID。PUT 传完整列表，已有行按 ID 匹配，允许修改 unitPriceCents、quantityHundredths（正整数，100 表示 1，省略则保留）及列表位置。重复 ID 返回 400，跨报价、跨车行和已删除 ID 返回 404。省略旧行会软删除，无 ID 表示新选服务。换服务须移除再新增。客户、车辆、车行、币种、来源、最初需求和目录快照均不刷新。
 - 每个新行必须有 serviceId。名称、单位和税率从服务端选定的目录行取得。quantityHundredths 默认 100。门户传入的单价和税率不生效。员工可指定非负含税单价，省略时新行取目录价、旧行保留单价。员工可省略税率或回传相同值，提交不同值返回 400 并回滚。
 - 正式发布时复制有序有效行、服务快照、实际价格税率、汇总及面向客户的报价信息。保存草稿不增版，重新正式发布即使同价也增版。已过期报价可直接另建新单，无需删除旧单。
 - 对当前 PUBLISHED 重复执行 PUBLISH 不新增版本。修改后再次正式发布即使仅备注、有效期改变或总价不变，也新增版本。只重发链接不增版。发布序号不承担草稿编辑并发控制。

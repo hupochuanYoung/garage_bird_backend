@@ -63,7 +63,9 @@ public class QuoteWorkflowTest extends TestCase {
           includeExpired = (boolean) args[6];
           assertEquals(from, args[args.length - 3]);
           assertEquals(before, args[args.length - 2]);
-          yield org.springframework.data.domain.Page.empty((org.springframework.data.domain.Pageable) args[args.length - 1]);
+          var pageable = (org.springframework.data.domain.Pageable) args[args.length - 1];
+          yield created == null ? org.springframework.data.domain.Page.empty(pageable)
+              : new org.springframework.data.domain.PageImpl<>(List.of(created), pageable, 1);
         }
         case "lockOrThrow" -> garage;
         case "findForUpdate" -> Optional.of(created == null ? quote : created);
@@ -244,6 +246,24 @@ public class QuoteWorkflowTest extends TestCase {
     assertEquals(2, versions.size());
   }
 
+  public void testQuoteListReturnsContactAndVehicleWithoutLines() throws Exception {
+    lines.clear();
+    var json = new ObjectMapper().findAndRegisterModules();
+    com.fasterxml.jackson.databind.node.ObjectNode input = json.valueToTree(edit);
+    input.putObject("customer").put("name", "Customer").put("phone", "123").put("email", "test@example.com");
+    input.putObject("vehicle").put("regNumber", "201D123").put("regCountry", "IE")
+        .put("make", "Volkswagen").put("model", "Polo").put("variant", "Life")
+        .put("vin", "WVWZZZAWZLY123456").put("year", 2020).put("engineSizeCc", 999)
+        .put("fuelType", "PETROL").put("transmission", "AUTOMATIC");
+    service.createQuote(1, json.treeToValue(input, QuoteDTO.class), false);
+
+    var page = service.quotes(1, null, null, null, null, from, before, 0, 15);
+    var row = json.valueToTree(page).at("/items/0");
+    assertEquals(input.get("customer"), row.get("customer"));
+    assertEquals(input.get("vehicle"), row.get("vehicle"));
+    assertFalse(row.has("items"));
+  }
+
   public void testCreateCapturesBeforeInsertWithoutProfileIds() {
     lines.clear();
     var draft = service.createQuote(1, edit, false);
@@ -252,12 +272,6 @@ public class QuoteWorkflowTest extends TestCase {
     assertEquals("Original", created.getGarageSnapshot().get("address_line1"));
     assertEquals("Customer", created.getCustomerSnapshot().get("name"));
     assertEquals("Car", created.getVehicleSnapshot().get("make"));
-    var row = new QuoteMapper().toDto(created, List.of(), null, null);
-    assertEquals(draft.customer(), row.customer());
-    assertEquals(draft.vehicle().make(), row.vehicle().make());
-    assertEquals(draft.vehicle().regNumber(), row.vehicle().regNumber());
-    assertNull(row.vehicle().vin());
-    assertNull(row.items());
     assertTrue(versions.isEmpty());
     var published = service.action(1, 3, new QuoteActionDTO(QuoteAction.PUBLISH, null, null, null), "staff");
     assertEquals(draft.garage(), published.garage());
@@ -312,6 +326,22 @@ public class QuoteWorkflowTest extends TestCase {
         assertEquals(revision <= 0 ? 400 : 404, expected.getStatusCode().value());
       }
     }
+  }
+
+  public void testEditQuantityPreservesPublishedLine() throws Exception {
+    var first = service.updateQuote(1, 3, edit, true);
+    var line = first.items().get(0);
+    var mapper = new ObjectMapper().findAndRegisterModules();
+    var adjusted = mapper.readValue("""
+      {"items":[{"id":%d,"serviceId":9,"quantityHundredths":350}],"validUntil":"%s"}
+      """.formatted(line.id(), edit.validUntil()), QuoteDTO.class);
+    var revised = service.updateQuote(1, 3, adjusted, true);
+    assertEquals(line.id(), revised.items().get(0).id());
+    assertEquals(line.serviceSnapshot(), revised.items().get(0).serviceSnapshot());
+    assertEquals(Long.valueOf(21525), revised.pricing().totalCents());
+    assertEquals(Integer.valueOf(350), service.quote(1, 3, 2).items().get(0).quantityHundredths());
+    assertEquals(Integer.valueOf(200), service.quote(1, 3, 1).items().get(0).quantityHundredths());
+    assertEquals(Long.valueOf(12300), service.quote(1, 3, 1).pricing().totalCents());
   }
 
   public void testPriceDecreaseAndLinkRotation() throws Exception {

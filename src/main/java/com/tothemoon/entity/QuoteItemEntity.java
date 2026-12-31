@@ -44,7 +44,7 @@ public class QuoteItemEntity {
   @Column(name = "description", nullable = false, updatable = false, length = 500)
   private String description;
 
-  @Column(name = "quantity_hundredths", nullable = false, updatable = false)
+  @Column(name = "quantity_hundredths", nullable = false)
   private Integer quantityHundredths = 100;
 
   @Enumerated(EnumType.STRING)

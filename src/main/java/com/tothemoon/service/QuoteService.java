@@ -217,13 +217,16 @@ public class QuoteService {
     return line;
   }
 
-  private void reprice(QuoteItemEntity line, QuoteDTO.QuoteItemDTO input) {
+  private void updateLine(QuoteItemEntity line, QuoteDTO.QuoteItemDTO input) {
     require(Objects.equals(input.serviceId(), line.getServiceId())
         && (input.unit() == null || input.unit() == line.getUnit())
         && (input.description() == null || input.description().equals(line.getDescription()))
-        && (input.quantityHundredths() == null || input.quantityHundredths().equals(line.getQuantityHundredths()))
         && (input.vatRateBp() == null || input.vatRateBp().equals(line.getVatRateBp())),
-        "Only the price of an existing line can change");
+        "Only quantity and price of an existing line can change");
+    if (input.quantityHundredths() != null) {
+      require(input.quantityHundredths() > 0, "Quantity must be positive");
+      line.setQuantityHundredths(input.quantityHundredths());
+    }
     if (input.unitPriceCents() != null) line.setUnitPriceCents(input.unitPriceCents());
   }
 
@@ -241,7 +244,7 @@ public class QuoteService {
         require(seen.add(item.id()), "Duplicate quote item id");
         line = remaining.remove(item.id());
         if (line == null) throw missing();
-        reprice(line, item);
+        updateLine(line, item);
       }
       line.setSortOrder(lines.size());
       lines.add(line);
