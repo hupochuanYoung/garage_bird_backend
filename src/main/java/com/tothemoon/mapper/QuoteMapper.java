@@ -40,6 +40,11 @@ public class QuoteMapper {
   }
 
   public QuoteDTO toDto(QuoteEntity q, List<QuoteItemEntity> items, Summary pricing, String shareUrl) {
+    var vehicle = snapshots.toVehicleDto(q.getVehicleSnapshot());
+    if (pricing == null) {
+      vehicle = new VehicleIdentityDTO(vehicle.regNumber(), vehicle.regCountry(), vehicle.make(), vehicle.model(),
+          null, null, null, null, null, null);
+    }
     var lines = pricing == null ? null : IntStream.range(0, items.size())
       .mapToObj(index -> toItemDto(items.get(index), pricing.lines().get(index))).toList();
     return new QuoteDTO(q.getId(), q.getType(), q.getSource(), q.getContactChannel(), q.getPreferredDate(),
@@ -49,8 +54,7 @@ public class QuoteMapper {
       q.getCancellationReason(), shareUrl, q.effectiveStatus(), lines, q.getValidUntil(), q.getCreatedAt(),
       q.getPublishedAt(), q.getFirstPublishedAt(), q.getAcceptedAt(), q.getDeclinedAt(), q.getDecisionChannel(), q.getDeletedAt() != null, q.getDeletedAt(),
       q.getRevision(), pricing == null ? null : garage(q.getGarageSnapshot()),
-      pricing == null ? null : snapshots.toCustomerDto(q.getCustomerSnapshot()),
-      pricing == null ? null : snapshots.toVehicleDto(q.getVehicleSnapshot()));
+      snapshots.toCustomerDto(q.getCustomerSnapshot()), vehicle);
   }
 
   // Private storage format. HTTP read-only fields must also be readable from trusted JSONB.

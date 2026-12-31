@@ -29,10 +29,10 @@ public class QuoteController {
   @GetMapping("/quotes")
   @RequireStaff
   public PageDTO<QuoteDTO> list(@PathVariable long garageId, @RequestParam(required = false) QuoteType type,
-      @RequestParam(required = false) IntakeSource source, @RequestParam(required = false) String search, @RequestParam(required = false) QuoteStatus status,
+      @RequestParam(required = false) IntakeSource source, @RequestParam(required = false) String search, @RequestParam(name = "status", required = false) List<QuoteStatus> statuses,
       @RequestParam(required = false) Instant createdFrom, @RequestParam(required = false) Instant createdBefore,
       @RequestParam(defaultValue = "0") int page, @RequestParam(defaultValue = "20") int size) {
-    return service.quotes(garageId, type, source, search, status, createdFrom, createdBefore, page, size);
+    return service.quotes(garageId, type, source, search, statuses, createdFrom, createdBefore, page, size);
   }
 
   @GetMapping("/quotes/{id}")

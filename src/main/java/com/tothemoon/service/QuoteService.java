@@ -108,10 +108,13 @@ public class QuoteService {
     }
   }
 
-  public PageDTO<QuoteDTO> quotes(long g, QuoteType type, IntakeSource source, String search, QuoteStatus status, Instant createdFrom, Instant createdBefore, int p, int size) {
+  public PageDTO<QuoteDTO> quotes(long g, QuoteType type, IntakeSource source, String search, List<QuoteStatus> statuses, Instant createdFrom, Instant createdBefore, int p, int size) {
     require(createdFrom == null || createdBefore == null || createdFrom.isBefore(createdBefore), "Invalid creation interval");
     Instant now = Instant.now();
-    return toPage(qr.filter(g, type, source, TextUtils.likePattern(search), status, QuoteStatus.PUBLISHED, QuoteStatus.EXPIRED, now, createdFrom, createdBefore, pageable(p, size)), q -> quoteDto(q, false, null));
+    List<QuoteStatus> selected = statuses == null || statuses.isEmpty() ? List.of(QuoteStatus.values()) : statuses;
+    return toPage(qr.filter(g, type, source, TextUtils.likePattern(search), selected, QuoteStatus.PUBLISHED,
+        selected.contains(QuoteStatus.EXPIRED), now, createdFrom, createdBefore, pageable(p, size)),
+        quote -> quoteDto(quote, false, null));
   }
 
   public QuoteDTO quote(long garageId, long quoteId, Integer revision) {

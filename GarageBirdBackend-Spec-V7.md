@@ -87,7 +87,7 @@ V7 使用 16 张表、37 个 HTTP 接口。门户询价与预约共用 Quote，�
 
 | 方法 | 路径 | 作用 | 使用场景 | Query | Request DTO | Response DTO | 成功码 |
 |---|---|---|---|---|---|---|---|
-| GET | `/api/v1/garages/{garageId}/quotes` | 报价收件箱 | 搜索编号、客户或车辆，创建时间前闭后开。 | type, source, search, status, createdFrom, createdBefore, page, size | — | `PageDTO<QuoteDTO>` | 200 |
+| GET | `/api/v1/garages/{garageId}/quotes` | 报价收件箱 | 搜索编号、客户或车辆，创建时间前闭后开。status 支持逗号分隔的多选（如 DRAFT,PUBLISHED），省略时不限状态。按有效状态匹配任一选项后分页。列表含客户联系方式和车辆摘要（车牌、注册国家、品牌、车型），不含 VIN 或明细。 | type, source, search, status, createdFrom, createdBefore, page, size | — | `PageDTO<QuoteDTO>` | 200 |
 | GET | `/api/v1/garages/{garageId}/quotes/{id}` | 读取当前报价或指定发布版本 | 不传参数查看当前内容和决定，指定版本查看当时的报价。 | revision 可选，正整数 | `—` | `QuoteDTO` | 200 |
 | POST | `/api/v1/garages/{garageId}/quotes` | 员工新建报价 | 新编号，默认草稿。 | publish=false | `QuoteDTO` | `QuoteDTO` | 201 |
 | PUT | `/api/v1/garages/{garageId}/quotes/{id}` | 修改原报价并重算金额 | 调整单价、报价说明、偏好或有效期，提交完整列表，已有行带 id，按行增量同步。可同时重新发布。 | publish=false | `QuoteDTO` | `QuoteDTO` | 200 |

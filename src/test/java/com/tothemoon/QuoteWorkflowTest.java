@@ -28,6 +28,21 @@ public class QuoteWorkflowTest extends TestCase {
   private final Instant from = Instant.parse("2026-03-29T00:00:00Z");
   private final Instant before = Instant.parse("2026-03-29T23:00:00Z");
 
+  private List<?> filteredStatuses;
+  private boolean includeExpired;
+
+  public void testCombinedStatusFilterBeforePagination() {
+    var selected = List.of(QuoteStatus.DRAFT, QuoteStatus.PUBLISHED);
+    service.quotes(1, null, null, null, selected, from, before, 0, 15);
+    assertEquals(selected, filteredStatuses);
+    assertFalse(includeExpired);
+    service.quotes(1, null, null, null, List.of(QuoteStatus.DRAFT, QuoteStatus.EXPIRED), from, before, 0, 15);
+    assertTrue(includeExpired);
+    service.quotes(1, null, null, null, null, from, before, 0, 15);
+    assertEquals(List.of(QuoteStatus.values()), filteredStatuses);
+    assertTrue(includeExpired);
+  }
+
   public void testCreationWindowBeforePagination() {
     service.quotes(1, null, null, null, null, from, before, 0, 15);
     try {
@@ -44,6 +59,8 @@ public class QuoteWorkflowTest extends TestCase {
     return type.cast(Proxy.newProxyInstance(type.getClassLoader(), new Class<?>[]{type},
       (proxy, method, args) -> switch (method.getName()) {
         case "filter" -> {
+          filteredStatuses = (List<?>) args[4];
+          includeExpired = (boolean) args[6];
           assertEquals(from, args[args.length - 3]);
           assertEquals(before, args[args.length - 2]);
           yield org.springframework.data.domain.Page.empty((org.springframework.data.domain.Pageable) args[args.length - 1]);
@@ -235,6 +252,12 @@ public class QuoteWorkflowTest extends TestCase {
     assertEquals("Original", created.getGarageSnapshot().get("address_line1"));
     assertEquals("Customer", created.getCustomerSnapshot().get("name"));
     assertEquals("Car", created.getVehicleSnapshot().get("make"));
+    var row = new QuoteMapper().toDto(created, List.of(), null, null);
+    assertEquals(draft.customer(), row.customer());
+    assertEquals(draft.vehicle().make(), row.vehicle().make());
+    assertEquals(draft.vehicle().regNumber(), row.vehicle().regNumber());
+    assertNull(row.vehicle().vin());
+    assertNull(row.items());
     assertTrue(versions.isEmpty());
     var published = service.action(1, 3, new QuoteActionDTO(QuoteAction.PUBLISH, null, null, null), "staff");
     assertEquals(draft.garage(), published.garage());

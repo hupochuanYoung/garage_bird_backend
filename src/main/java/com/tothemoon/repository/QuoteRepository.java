@@ -59,12 +59,12 @@ public interface QuoteRepository extends TenantRepository<QuoteEntity> {
     + " and (cast(:pattern as string) is null or lower(q.quoteNumber) like cast(:pattern as string)"
     + " or lower(cast(q.customerSnapshot as String)) like cast(:pattern as string)"
     + " or lower(cast(q.vehicleSnapshot as String)) like cast(:pattern as string))"
-    + " and (:status is null or q.status = :status and (q.status <> :published or q.validUntil > :now)"
-    + " or :status = :expired and q.status = :published and q.validUntil <= :now)"
+    + " and (q.status in :statuses and (q.status <> :published or q.validUntil is null or q.validUntil > :now)"
+    + " or :includeExpired = true and q.status = :published and q.validUntil <= :now)"
     + " order by q.id desc")
   Page<QuoteEntity> filter(@Param("garageId") Long garageId, @Param("type") QuoteType type,
-      @Param("source") IntakeSource source, @Param("pattern") String pattern, @Param("status") QuoteStatus status,
-                           @Param("published") QuoteStatus published, @Param("expired") QuoteStatus expired, @Param("now") Instant now,
+      @Param("source") IntakeSource source, @Param("pattern") String pattern, @Param("statuses") List<QuoteStatus> statuses,
+                           @Param("published") QuoteStatus published, @Param("includeExpired") boolean includeExpired, @Param("now") Instant now,
       @Param("createdFrom") Instant createdFrom, @Param("createdBefore") Instant createdBefore, Pageable pageable);
 
   @Lock(LockModeType.PESSIMISTIC_WRITE)
