@@ -1,6 +1,9 @@
 package com.tothemoon.dto.job;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
+import com.tothemoon.dto.service.ServiceDTO.ServiceSnapshot;
+import com.tothemoon.dto.common.PricingDTO;
+import com.fasterxml.jackson.annotation.JsonProperty;
 import com.tothemoon.dto.common.ContactDTO;
 import com.tothemoon.dto.common.VehicleIdentityDTO;
 import com.tothemoon.enums.*;
@@ -14,43 +17,41 @@ import java.util.List;
 
 @JsonInclude(JsonInclude.Include.NON_NULL)
 public record JobDTO(
-  Long id,
-  Long requestId,
-  Long quoteId,
-  Long customerId,
-  Long vehicleId,
-  Long estimatedTotalCents,
-  Long finalPriceCents,
-  Long pricedItemsTotalCents,
-  String jobNumber,
-  String serviceSummary,
-  String currency,
+  @JsonProperty(access = JsonProperty.Access.READ_ONLY) Long id,
+  @JsonProperty(access = JsonProperty.Access.READ_ONLY) Long quoteId,
+  @JsonProperty(access = JsonProperty.Access.READ_ONLY) Integer quotedRevision,
+  @JsonProperty(access = JsonProperty.Access.READ_ONLY) Long customerId,
+  @JsonProperty(access = JsonProperty.Access.READ_ONLY) Long vehicleId,
+  @JsonProperty(access = JsonProperty.Access.READ_ONLY) PricingDTO pricing,
+  @JsonProperty(access = JsonProperty.Access.READ_ONLY) Long finalPriceCents,
+  @JsonProperty(access = JsonProperty.Access.READ_ONLY) String jobNumber,
+  @JsonProperty(access = JsonProperty.Access.READ_ONLY) String serviceSummary,
+  @JsonProperty(access = JsonProperty.Access.READ_ONLY) String currency,
   String customerNote,
   String internalNote,
-  String cancellationReason,
-  @Valid ContactDTO customer,
-  @Valid VehicleIdentityDTO vehicle,
-  JobStage stage,
-  LocalDate scheduledDate,
-  BookingBucket scheduledBucket,
+  @JsonProperty(access = JsonProperty.Access.READ_ONLY) String cancellationReason,
+  @JsonProperty(access = JsonProperty.Access.READ_ONLY) @Valid ContactDTO customer,
+  @JsonProperty(access = JsonProperty.Access.READ_ONLY) @Valid VehicleIdentityDTO vehicle,
+  @JsonProperty(access = JsonProperty.Access.READ_ONLY) JobStage stage,
+  @JsonProperty(access = JsonProperty.Access.READ_ONLY) LocalDate scheduledDate,
+  @JsonProperty(access = JsonProperty.Access.READ_ONLY) BookingBucket scheduledBucket,
   @PositiveOrZero Integer estimatedMinutes,
   @PositiveOrZero Integer odometerValue,
   OdometerUnit odometerUnit,
-  HoldReason holdReason,
-  boolean priceIncomplete,
+  @PositiveOrZero Long itemsVersion,
   @Valid List<JobItemDTO> items,
-  @Valid List<JobStatusChangeDTO> timeline
+  @JsonProperty(access = JsonProperty.Access.READ_ONLY) @Valid List<JobStatusChangeDTO> timeline,
+  @JsonProperty(access = JsonProperty.Access.READ_ONLY) Boolean deleted,
+  @JsonProperty(access = JsonProperty.Access.READ_ONLY) java.time.Instant deletedAt
 ) {
-  /**
-   * Response item and PATCH /items request item.
-   * On input: id targets an existing item (UPDATE/CANCEL); lineTotalCents and status are ignored.
-   * operation is input-only and omitted from responses.
-   */
+  /** A missing ID adds a line. A saved ID retains its server-side snapshots. */
   public record JobItemDTO(
     Long id,
     Long serviceId,
+    @JsonProperty(access = JsonProperty.Access.READ_ONLY) ServiceSnapshot serviceSnapshot,
     @PositiveOrZero Long unitPriceCents,
-    Long lineTotalCents,
+    @JsonProperty(access = JsonProperty.Access.READ_ONLY) Long lineTotalCents,
+    @JsonProperty(access = JsonProperty.Access.READ_ONLY) Long lineVatCents,
     String description,
     String note,
     JobItemType itemType,
@@ -58,11 +59,13 @@ public record JobDTO(
     @PositiveOrZero Integer vatRateBp,
     ItemUnit unit,
     JobItemStatus status,
-    @JsonInclude(JsonInclude.Include.NON_NULL) JobItemOperation operation
+    @JsonProperty(access = JsonProperty.Access.READ_ONLY) Boolean deleted,
+    @JsonProperty(access = JsonProperty.Access.READ_ONLY) java.time.Instant deletedAt
   ) {
   }
 
   public record JobStatusChangeDTO(
+    Long id,
     JobStage fromStage,
     JobStage toStage,
     Instant changedAt,

@@ -22,7 +22,16 @@ import java.util.Map;
 @NoArgsConstructor
 @Entity
 @Table(name = "job")
+@org.hibernate.annotations.SQLRestriction("deleted_at is null")
 public class JobEntity {
+  @jakarta.persistence.Column(name = "deleted_at")
+  private java.time.Instant deletedAt;
+  @org.hibernate.annotations.JdbcTypeCode(org.hibernate.type.SqlTypes.JSON)
+  @jakarta.persistence.Column(name = "garage_snapshot", columnDefinition = "jsonb")
+  private java.util.Map<String, Object> garageSnapshot;
+  private Long subtotalCents;
+  private Long vatTotalCents;
+
 
   @Id
   @GeneratedValue(strategy = GenerationType.IDENTITY)
@@ -38,34 +47,29 @@ public class JobEntity {
   @Column(name = "vehicle_id", nullable = false)
   private Long vehicleId;
 
-  @Column(name = "request_id")
-  private Long requestId;
 
   @Column(name = "quote_id")
   private Long quoteId;
+  private Integer quotedRevision;
 
   @JdbcTypeCode(SqlTypes.JSON)
-  @Column(name = "customer_snapshot_json", nullable = false, columnDefinition = "jsonb")
-  private Map<String, Object> customerSnapshotJson;
+  @Column(name = "customer_snapshot", nullable = false, columnDefinition = "jsonb")
+  private Map<String, Object> customerSnapshot;
 
   @JdbcTypeCode(SqlTypes.JSON)
-  @Column(name = "vehicle_snapshot_json", nullable = false, columnDefinition = "jsonb")
-  private Map<String, Object> vehicleSnapshotJson;
+  @Column(name = "vehicle_snapshot", nullable = false, columnDefinition = "jsonb")
+  private Map<String, Object> vehicleSnapshot;
 
   @Column(name = "job_number", nullable = false, length = 48)
   private String jobNumber;
 
   @Enumerated(EnumType.STRING)
   @Column(name = "source", nullable = false, length = 40)
-  private RequestSource source;
+  private IntakeSource source;
 
   @Enumerated(EnumType.STRING)
   @Column(name = "stage", nullable = false, length = 40)
   private JobStage stage;
-
-  @Enumerated(EnumType.STRING)
-  @Column(name = "hold_reason", length = 40)
-  private HoldReason holdReason;
 
   @Column(name = "scheduled_date")
   private LocalDate scheduledDate;
@@ -86,6 +90,9 @@ public class JobEntity {
 
   @Column(name = "currency", nullable = false, length = 3)
   private String currency;
+
+  @Column(name = "items_version", nullable = false)
+  private long itemsVersion;
 
   @Column(name = "final_price_cents")
   private Long finalPriceCents;

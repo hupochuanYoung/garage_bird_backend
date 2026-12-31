@@ -21,7 +21,11 @@ import java.time.Instant;
 @NoArgsConstructor
 @Entity
 @Table(name = "garage_service")
+@org.hibernate.annotations.SQLRestriction("deleted_at is null")
 public class GarageServiceEntity {
+  @jakarta.persistence.Column(name = "deleted_at")
+  private java.time.Instant deletedAt;
+
 
   @Id
   @GeneratedValue(strategy = GenerationType.IDENTITY)
@@ -81,6 +85,28 @@ public class GarageServiceEntity {
   @UpdateTimestamp
   @Column(name = "updated_at", nullable = false)
   private Instant updatedAt;
+
+  /** Freeze only the catalog attributes shared by all three types of line. */
+  public java.util.Map<String, Object> snapshot() {
+    var values = new java.util.LinkedHashMap<String, Object>();
+    values.put("schema_version", 1);
+    values.put("snapshot_at", Instant.now().toString());
+    values.put("name", name);
+    values.put("category", category.name());
+    values.put("pricing_type", pricingType.name());
+    values.put("estimated_minutes", estimatedMinutes);
+    values.put("id", id);
+    values.put("description", description);
+    values.put("origin", origin.name());
+    values.put("default_price_cents", defaultPriceCents);
+    values.put("default_vat_rate_bp", defaultVatRateBp);
+    values.put("unit", unit.name());
+    values.put("sort_order", sortOrder);
+    values.put("active", active);
+    values.put("visible_online", visibleOnline);
+    values.put("bookable_online", bookableOnline);
+    return values;
+  }
 
   @Override
   public boolean equals(Object o) {

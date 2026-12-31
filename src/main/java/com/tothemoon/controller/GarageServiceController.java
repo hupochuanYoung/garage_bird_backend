@@ -25,12 +25,6 @@ public class GarageServiceController {
     return service.services(garageId, search, category, active);
   }
 
-  @GetMapping("/{id}")
-  @RequireStaff
-  public ServiceDTO get(@PathVariable long garageId, @PathVariable long id) {
-    return service.service(garageId, id);
-  }
-
   @PostMapping("")
   @ResponseStatus(HttpStatus.CREATED)
   @RequireStaff
@@ -42,5 +36,12 @@ public class GarageServiceController {
   @RequireStaff
   public ServiceDTO update(@PathVariable long garageId, @PathVariable long id, @Valid @RequestBody ServiceDTO in) {
     return service.update(garageId, id, in);
+  }
+
+  @DeleteMapping
+  @RequireGarageAdmin
+  @ResponseStatus(HttpStatus.NO_CONTENT)
+  public void delete(@PathVariable long garageId, @RequestParam List<Long> ids) {
+    service.deleteServices(garageId, ids);
   }
 }

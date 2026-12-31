@@ -1,9 +1,8 @@
 package com.tothemoon.mapper;
 
+import com.tothemoon.dto.common.ContactDTO;
 import com.tothemoon.dto.customer.CustomerDTO;
-import com.tothemoon.dto.vehicle.CustomerVehicleDTO;
 import com.tothemoon.entity.CustomerEntity;
-import com.tothemoon.entity.CustomerVehicleEntity;
 import com.tothemoon.util.TextUtils;
 import org.springframework.stereotype.Component;
 
@@ -13,48 +12,47 @@ import java.util.Map;
 
 @Component
 public class CustomerMapper {
-  public CustomerDTO toDto(CustomerEntity c, boolean detail) {
-    return new CustomerDTO(c.getId(), c.getName(), c.getPhone(), c.getEmail(), detail ? c.getInternalNote() : null, c.getPreferredContact(), c.getArchivedAt());
-  }
-
-  public CustomerVehicleDTO toLinkDto(CustomerVehicleEntity l) {
-    return new CustomerVehicleDTO(l.getCustomerId(), l.getVehicleId(), l.getRelationship());
+  public CustomerDTO toDto(CustomerEntity customer, boolean detail) {
+    return new CustomerDTO(customer.getId(), customer.getName(), customer.getPhone(), customer.getEmail(), detail ? customer.getInternalNote() : null, customer.getPreferredContact(), customer.getDeletedAt() != null, customer.getDeletedAt());
   }
 
   public CustomerEntity fromCreate(Long garageId, CustomerDTO in) {
-    CustomerEntity c = new CustomerEntity();
-    c.setGarageId(garageId);
-    c.setName(TextUtils.trimToNull(in.name()));
-    c.setPhone(TextUtils.trimToNull(in.phone()));
-    c.setEmail(TextUtils.trimToNull(in.email()));
-    c.setPreferredContact(in.preferredContact());
-    c.setInternalNote(TextUtils.trimToNull(in.internalNote()));
-    return c;
+    CustomerEntity customer = new CustomerEntity();
+    customer.setGarageId(garageId);
+    customer.setName(TextUtils.trimToNull(in.name()));
+    customer.setPhone(TextUtils.trimToNull(in.phone()));
+    customer.setEmail(TextUtils.trimToNull(in.email()));
+    customer.setPreferredContact(in.preferredContact());
+    customer.setInternalNote(TextUtils.trimToNull(in.internalNote()));
+    return customer;
   }
 
-  public void applyUpdate(CustomerEntity c, CustomerDTO in) {
-    c.setName(TextUtils.trimToNull(in.name()));
-    c.setPhone(TextUtils.trimToNull(in.phone()));
-    c.setEmail(TextUtils.trimToNull(in.email()));
-    c.setPreferredContact(in.preferredContact());
-    c.setInternalNote(TextUtils.trimToNull(in.internalNote()));
-    // Client only signals archived/not; the timestamp is always server-generated.
-    if (in.archivedAt() != null && c.getArchivedAt() == null) c.setArchivedAt(Instant.now());
-    if (in.archivedAt() == null) c.setArchivedAt(null);
+  public void applyContactChanges(CustomerEntity customer, ContactDTO changes) {
+    if (changes.name() != null) customer.setName(TextUtils.trimToNull(changes.name()));
+    if (changes.phone() != null) customer.setPhone(TextUtils.trimToNull(changes.phone()));
+    if (changes.email() != null) customer.setEmail(TextUtils.trimToNull(changes.email()));
+  }
+
+  public void applyUpdate(CustomerEntity customer, CustomerDTO in) {
+    customer.setName(TextUtils.trimToNull(in.name()));
+    customer.setPhone(TextUtils.trimToNull(in.phone()));
+    customer.setEmail(TextUtils.trimToNull(in.email()));
+    customer.setPreferredContact(in.preferredContact());
+    customer.setInternalNote(TextUtils.trimToNull(in.internalNote()));
   }
 
   /**
    * Job-time contact snapshot (spec section 8). Excludes internal notes.
    */
-  public Map<String, Object> toSnapshotJson(CustomerEntity c, Instant snapshotAt) {
-    Map<String, Object> m = new LinkedHashMap<>();
-    m.put("schema_version", 1);
-    m.put("snapshot_at", snapshotAt.toString());
-    m.put("id", c.getId());
-    m.put("name", c.getName());
-    m.put("phone", c.getPhone());
-    m.put("email", c.getEmail());
-    m.put("preferred_contact", c.getPreferredContact() == null ? null : c.getPreferredContact().name());
-    return m;
+  public Map<String, Object> toSnapshot(CustomerEntity customer, Instant snapshotAt) {
+    Map<String, Object> snapshot = new LinkedHashMap<>();
+    snapshot.put("schema_version", 1);
+    snapshot.put("snapshot_at", snapshotAt.toString());
+    snapshot.put("id", customer.getId());
+    snapshot.put("name", customer.getName());
+    snapshot.put("phone", customer.getPhone());
+    snapshot.put("email", customer.getEmail());
+    snapshot.put("preferred_contact", customer.getPreferredContact() == null ? null : customer.getPreferredContact().name());
+    return snapshot;
   }
 }

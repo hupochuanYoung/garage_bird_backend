@@ -1,9 +1,10 @@
 package com.tothemoon.dto.quote;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
-import com.tothemoon.enums.ContactChannel;
-import com.tothemoon.enums.ItemUnit;
-import com.tothemoon.enums.QuoteStatus;
+import com.tothemoon.dto.service.ServiceDTO.ServiceSnapshot;
+import com.tothemoon.dto.common.*;
+import com.fasterxml.jackson.annotation.JsonProperty;
+import com.tothemoon.enums.*;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Positive;
@@ -14,39 +15,59 @@ import java.util.List;
 
 @JsonInclude(JsonInclude.Include.NON_NULL)
 public record QuoteDTO(
-  Long id,
-  Long requestId,
-  Long subtotalCents,
-  Long vatTotalCents,
-  Long totalCents,
-  String quoteNumber,
-  String currency,
+  @JsonProperty(access = JsonProperty.Access.READ_ONLY) Long id,
+  QuoteType type,
+  IntakeSource source,
+  ContactChannel contactChannel,
+  java.time.LocalDate preferredDate,
+  BookingBucket preferredBucket,
+  String internalNote,
+  String quoteNote,
+  @JsonProperty(access = JsonProperty.Access.READ_ONLY) Instant closedAt,
+  @JsonProperty(access = JsonProperty.Access.READ_ONLY) QuoteClosedReason closedReason,
+  @JsonProperty(access = JsonProperty.Access.READ_ONLY) PricingDTO pricing,
+  @JsonProperty(access = JsonProperty.Access.READ_ONLY) String quoteNumber,
+  @JsonProperty(access = JsonProperty.Access.READ_ONLY) String currency,
   String customerNote,
-  String decisionActor,
-  String decisionNote,
-  String cancellationReason,
-  String shareUrl,
-  Integer version,
-  QuoteStatus status,
-  @NotNull @Valid List<QuoteItemDTO> items,
+  @JsonProperty(access = JsonProperty.Access.READ_ONLY) String decisionActor,
+  @JsonProperty(access = JsonProperty.Access.READ_ONLY) String decisionNote,
+  @JsonProperty(access = JsonProperty.Access.READ_ONLY) String cancellationReason,
+  @JsonProperty(access = JsonProperty.Access.READ_ONLY) String shareUrl,
+  @JsonProperty(access = JsonProperty.Access.READ_ONLY) QuoteStatus status,
+  @NotNull @Valid List<@NotNull QuoteItemDTO> items,
   Instant validUntil,
-  Instant publishedAt,
-  Instant acceptedAt,
-  Instant declinedAt,
-  ContactChannel decisionChannel
+  @JsonProperty(access = JsonProperty.Access.READ_ONLY) Instant createdAt,
+  @JsonProperty(access = JsonProperty.Access.READ_ONLY) Instant publishedAt,
+  @JsonProperty(access = JsonProperty.Access.READ_ONLY) Instant firstPublishedAt,
+  @JsonProperty(access = JsonProperty.Access.READ_ONLY) Instant acceptedAt,
+  @JsonProperty(access = JsonProperty.Access.READ_ONLY) Instant declinedAt,
+  @JsonProperty(access = JsonProperty.Access.READ_ONLY) ContactChannel decisionChannel,
+  @JsonProperty(access = JsonProperty.Access.READ_ONLY) Boolean deleted,
+  @JsonProperty(access = JsonProperty.Access.READ_ONLY) java.time.Instant deletedAt,
+  @JsonProperty(access = JsonProperty.Access.READ_ONLY) Integer revision,
+  @JsonProperty(access = JsonProperty.Access.READ_ONLY) GarageSnapshot garage,
+  @Valid ContactDTO customer,
+  @Valid VehicleIdentityDTO vehicle
 ) {
   /**
-   * On input, id and lineTotalCents are ignored (totals are computed server-side).
+   * Only PUT may identify existing lines. Totals and catalog fields are server-managed.
    */
   public record QuoteItemDTO(
-    Long id,
-    Long serviceId,
-    @NotNull @PositiveOrZero Long unitPriceCents,
-    Long lineTotalCents,
-    @NotNull String description,
-    @NotNull @Positive Integer quantityHundredths,
-    @NotNull @PositiveOrZero Integer vatRateBp,
-    @NotNull ItemUnit unit
+    @Positive Long id,
+    @NotNull @Positive Long serviceId,
+    @PositiveOrZero Long unitPriceCents,
+    @JsonProperty(access = JsonProperty.Access.READ_ONLY) Long lineTotalCents,
+    @JsonProperty(access = JsonProperty.Access.READ_ONLY) Long lineVatCents,
+    @jakarta.validation.constraints.Size(max = 500) String description,
+    @Positive Integer quantityHundredths,
+    @PositiveOrZero Integer vatRateBp,
+    ItemUnit unit,
+    @JsonProperty(access = JsonProperty.Access.READ_ONLY) Boolean deleted,
+    @JsonProperty(access = JsonProperty.Access.READ_ONLY) java.time.Instant deletedAt,
+    @JsonProperty(access = JsonProperty.Access.READ_ONLY) ServiceSnapshot serviceSnapshot
   ) {
   }
+
+  public record GarageSnapshot(String name, String phone, String email, String addressLine1,
+                               String addressLine2, String city, String county, String eircode) {}
 }

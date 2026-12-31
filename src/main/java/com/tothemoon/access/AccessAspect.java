@@ -16,7 +16,10 @@ import org.springframework.stereotype.Component;
 public class AccessAspect {
   private final CurrentUser currentUser;
 
-  public AccessAspect(CurrentUser currentUser) {
+  private final com.tothemoon.repository.GarageRepository garages;
+
+  public AccessAspect(CurrentUser currentUser, com.tothemoon.repository.GarageRepository garages) {
+    this.garages = garages;
     this.currentUser = currentUser;
   }
 
@@ -31,19 +34,21 @@ public class AccessAspect {
   }
 
   private Object proceed(ProceedingJoinPoint call, boolean admin) throws Throwable {
-    authorize(garageId(call), admin);
+    long garageId = garageId(call);
     currentUser.set(CurrentUser.TEST_USER);
     try {
+      authorize(garageId, admin);
+      garages.getOrThrow(garageId);
       return call.proceed();
     } finally {
       currentUser.clear();
     }
   }
 
-  /**
-   * Phase 1: allow everything.
-   */
   private void authorize(long garageId, boolean admin) {
+    if (admin && !currentUser.isAdmin(garageId)) {
+      throw new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.FORBIDDEN);
+    }
   }
 
   private long garageId(ProceedingJoinPoint call) {

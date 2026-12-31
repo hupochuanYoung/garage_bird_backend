@@ -30,3 +30,5 @@ springdoc:
     path: /swagger-ui.html
 garagebird:
   portal-origin: ${GARAGEBIRD_PORTAL_ORIGIN:}
+  # Comma-separated origin patterns allowed by CORS. Defaults to local development only.
+  cors-allowed-origin-patterns: ${GARAGEBIRD_CORS_ORIGINS:http://localhost:*,http://127.0.0.1:*}

@@ -18,7 +18,13 @@ import java.time.Instant;
 @NoArgsConstructor
 @Entity
 @Table(name = "garage")
+@org.hibernate.annotations.SQLRestriction("deleted_at is null")
 public class GarageEntity {
+  @jakarta.persistence.Column(name = "deleted_at")
+  private java.time.Instant deletedAt;
+  private long lastJobSequence;
+  private long lastQuoteSequence;
+
 
   @Id
   @GeneratedValue(strategy = GenerationType.IDENTITY)
@@ -60,6 +66,9 @@ public class GarageEntity {
 
   @Column(name = "currency", nullable = false, length = 3)
   private String currency = "EUR";
+
+  @Column(name = "labour_rate_cents")
+  private Long labourRateCents;
 
   @Column(name = "max_daily_capacity", nullable = false)
   private Integer maxDailyCapacity = 6;

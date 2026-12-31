@@ -14,7 +14,18 @@ import lombok.Setter;
 @NoArgsConstructor
 @Entity
 @Table(name = "quote_item")
+@org.hibernate.annotations.SQLRestriction("deleted_at is null")
 public class QuoteItemEntity {
+  @jakarta.persistence.Column(name = "deleted_at")
+  private java.time.Instant deletedAt;
+  @org.hibernate.annotations.JdbcTypeCode(org.hibernate.type.SqlTypes.JSON)
+  @Column(name = "service_snapshot", columnDefinition = "jsonb", nullable = false, updatable = false)
+  private java.util.Map<String, Object> serviceSnapshot;
+
+  public void capture(GarageServiceEntity service) {
+    serviceSnapshot = service.snapshot();
+  }
+
 
   @Id
   @GeneratedValue(strategy = GenerationType.IDENTITY)
@@ -24,26 +35,26 @@ public class QuoteItemEntity {
   @Column(name = "garage_id", nullable = false, updatable = false)
   private Long garageId;
 
-  @Column(name = "quote_id", nullable = false)
+  @Column(name = "quote_id", nullable = false, updatable = false)
   private Long quoteId;
 
-  @Column(name = "service_id")
+  @Column(name = "service_id", nullable = false, updatable = false)
   private Long serviceId;
 
-  @Column(name = "description", nullable = false, length = 500)
+  @Column(name = "description", nullable = false, updatable = false, length = 500)
   private String description;
 
-  @Column(name = "quantity_hundredths", nullable = false)
+  @Column(name = "quantity_hundredths", nullable = false, updatable = false)
   private Integer quantityHundredths = 100;
 
   @Enumerated(EnumType.STRING)
-  @Column(name = "unit", nullable = false, length = 40)
+  @Column(name = "unit", nullable = false, updatable = false, length = 40)
   private ItemUnit unit = ItemUnit.JOB;
 
   @Column(name = "unit_price_cents", nullable = false)
   private Long unitPriceCents;
 
-  @Column(name = "vat_rate_bp", nullable = false)
+  @Column(name = "vat_rate_bp", nullable = false, updatable = false)
   private Integer vatRateBp;
 
   @Column(name = "sort_order", nullable = false)

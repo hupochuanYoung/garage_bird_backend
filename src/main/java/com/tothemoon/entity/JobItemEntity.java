@@ -20,7 +20,18 @@ import java.time.Instant;
 @NoArgsConstructor
 @Entity
 @Table(name = "job_item")
+@org.hibernate.annotations.SQLRestriction("deleted_at is null")
 public class JobItemEntity {
+  @jakarta.persistence.Column(name = "deleted_at")
+  private java.time.Instant deletedAt;
+  @org.hibernate.annotations.JdbcTypeCode(org.hibernate.type.SqlTypes.JSON)
+  @Column(name = "service_snapshot", columnDefinition = "jsonb", updatable = false)
+  private java.util.Map<String, Object> serviceSnapshot;
+
+  public void capture(GarageServiceEntity service) {
+    serviceSnapshot = service.snapshot();
+  }
+
 
   @Id
   @GeneratedValue(strategy = GenerationType.IDENTITY)

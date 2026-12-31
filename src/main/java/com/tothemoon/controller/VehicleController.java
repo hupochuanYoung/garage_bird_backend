@@ -2,7 +2,7 @@ package com.tothemoon.controller;
 
 import com.tothemoon.access.*;
 import com.tothemoon.dto.common.PageDTO;
-import com.tothemoon.dto.vehicle.CustomerVehicleDTO;
+import com.tothemoon.dto.vehicle.VehicleCatalogDTO;
 import com.tothemoon.dto.vehicle.VehicleDTO;
 import com.tothemoon.service.ProfileService;
 import jakarta.validation.Valid;
@@ -15,15 +15,25 @@ import java.util.List;
 @RequestMapping("/api/v1/garages/{garageId}/vehicles")
 public class VehicleController {
   private final ProfileService service;
+  private final CurrentUser user;
 
-  public VehicleController(ProfileService service) {
+  public VehicleController(ProfileService service, CurrentUser user) {
+    this.user = user;
     this.service = service;
   }
 
   @GetMapping("")
   @RequireStaff
-  public PageDTO<VehicleDTO> list(@PathVariable long garageId, @RequestParam(required = false) String search, @RequestParam(required = false) Long customerId, @RequestParam(defaultValue = "0") int page, @RequestParam(defaultValue = "20") int size) {
-    return service.vehicles(garageId, search, customerId, page, size);
+  public PageDTO<VehicleDTO> list(@PathVariable long garageId, @RequestParam(required = false) String search, @RequestParam(required = false) Long customerId, @RequestParam(required = false) Boolean deleted, @RequestParam(defaultValue = "0") int page, @RequestParam(defaultValue = "20") int size) {
+    if (Boolean.TRUE.equals(deleted) && !user.isAdmin(garageId))
+      throw new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.FORBIDDEN);
+    return service.vehicles(garageId, search, customerId, deleted, page, size);
+  }
+
+  @GetMapping("/catalog")
+  @RequireStaff
+  public VehicleCatalogDTO catalog(@PathVariable long garageId) {
+    return service.vehicleCatalog();
   }
 
   @GetMapping("/{id}")
@@ -32,35 +42,16 @@ public class VehicleController {
     return service.vehicle(garageId, id);
   }
 
-  @PostMapping("")
-  @ResponseStatus(HttpStatus.CREATED)
-  @RequireStaff
-  public VehicleDTO create(@PathVariable long garageId, @Valid @RequestBody VehicleDTO in) {
-    return service.create(garageId, in);
-  }
-
   @PutMapping("/{id}")
   @RequireStaff
   public VehicleDTO update(@PathVariable long garageId, @PathVariable long id, @Valid @RequestBody VehicleDTO in) {
     return service.update(garageId, id, in);
   }
 
-  @GetMapping("/{id}/customers")
-  @RequireStaff
-  public List<CustomerVehicleDTO> links(@PathVariable long garageId, @PathVariable long id) {
-    return service.links(garageId, id);
-  }
-
-  @PutMapping("/{id}/customers/{customerId}")
-  @RequireStaff
-  public CustomerVehicleDTO link(@PathVariable long garageId, @PathVariable long id, @PathVariable long customerId, @Valid @RequestBody CustomerVehicleDTO in) {
-    return service.link(garageId, id, customerId, in);
-  }
-
-  @DeleteMapping("/{id}/customers/{customerId}")
+  @DeleteMapping
+  @RequireGarageAdmin
   @ResponseStatus(HttpStatus.NO_CONTENT)
-  @RequireStaff
-  public void unlink(@PathVariable long garageId, @PathVariable long id, @PathVariable long customerId) {
-    service.unlink(garageId, id, customerId);
+  public void delete(@PathVariable long garageId, @RequestParam List<Long> ids) {
+    service.deleteVehicles(garageId, ids);
   }
 }

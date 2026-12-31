@@ -1,8 +1,7 @@
 package com.tothemoon.service;
 
-import com.tothemoon.dto.garage.GarageClosureDTO;
-import com.tothemoon.dto.garage.GarageDTO;
-import com.tothemoon.dto.garage.GarageDTO.BusinessHoursDTO;
+import com.tothemoon.dto.garage.GarageSettingsDTO;
+import com.tothemoon.dto.garage.GarageSettingsDTO.BusinessHours;
 import com.tothemoon.dto.portal.AvailabilityDTO;
 import com.tothemoon.dto.portal.PublicGarageDTO;
 import com.tothemoon.entity.*;
@@ -46,124 +45,123 @@ public class GarageService {
     return hoursRepo.findByGarageIdOrderByDayOfWeekAscOpenTimeAscIdAsc(id);
   }
 
-  public GarageDTO settings(long g) {
-    return gm.toDto(garages.getOrThrow(g), hours(g));
+  public GarageSettingsDTO settings(long g) {
+    return gm.toDto(garages.getOrThrow(g), hours(g), closureRepo.findByGarageIdOrderByStartDateAscEndDateAscIdAsc(g));
   }
 
   public GarageEntity publicGarage(long g) {
-    GarageEntity e = garages.getOrThrow(g);
-    if (!Boolean.TRUE.equals(e.getActive())) throw missing();
-    return e;
+    GarageEntity garage = garages.getOrThrow(g);
+    if (!Boolean.TRUE.equals(garage.getActive())) throw missing();
+    return garage;
   }
 
   public PublicGarageDTO profile(long g) {
-    return gm.toPublic(publicGarage(g), hours(g), catalog.findByGarageIdAndActiveTrueAndVisibleOnlineTrueOrderBySortOrderAscIdAsc(g).stream().map(sm::toPublicDto).toList());
+    return gm.toPublic(publicGarage(g), hours(g), catalog.findByGarageIdAndActiveTrueAndVisibleOnlineTrueOrderBySortOrderAscIdAsc(g).stream()
+        .filter(service -> service.getDefaultVatRateBp() != null && (service.getDefaultPriceCents() != null
+            || service.getPricingType() == com.tothemoon.enums.PricingType.FREE))
+        .map(sm::toPublicDto).toList());
   }
 
   private List<JobEntity> booked(long g) {
     return jobRepo.findByGarageIdAndStage(g, JobStage.BOOKED);
   }
 
-  public GarageDTO update(long g, GarageDTO in, Set<String> fields) {
-    GarageEntity e = garages.lockOrThrow(g);
-    if (fields.contains("name")) {
-      require(in.name() != null && !in.name().isBlank(), "Name required");
-      e.setName(in.name());
+  public GarageSettingsDTO update(long g, GarageSettingsDTO settings) {
+    GarageEntity garage = garages.lockOrThrow(g);
+    boolean capacityReduced = settings.maxDailyCapacity() != null && settings.maxDailyCapacity() < garage.getMaxDailyCapacity();
+    if (settings.name() != null) {
+      require(!settings.name().isBlank(), "Name required");
+      garage.setName(settings.name());
     }
-    if (fields.contains("phone")) e.setPhone(in.phone());
-    if (fields.contains("email")) e.setEmail(in.email());
-    if (fields.contains("addressLine1")) e.setAddressLine1(in.addressLine1());
-    if (fields.contains("addressLine2")) e.setAddressLine2(in.addressLine2());
-    if (fields.contains("city")) e.setCity(in.city());
-    if (fields.contains("county")) e.setCounty(in.county());
-    if (fields.contains("eircode")) e.setEircode(in.eircode());
-    if (fields.contains("latitude")) e.setLatitude(in.latitude());
-    if (fields.contains("longitude")) e.setLongitude(in.longitude());
-    require((e.getLatitude() == null) == (e.getLongitude() == null), "Coordinates must be paired");
-    if (fields.contains("timezone")) {
-      require(in.timezone() != null, "Timezone required");
+    if (settings.phone() != null) garage.setPhone(com.tothemoon.util.TextUtils.trimToNull(settings.phone()));
+    if (settings.email() != null) garage.setEmail(com.tothemoon.util.TextUtils.trimToNull(settings.email()));
+    if (settings.addressLine1() != null) garage.setAddressLine1(com.tothemoon.util.TextUtils.trimToNull(settings.addressLine1()));
+    if (settings.addressLine2() != null) garage.setAddressLine2(com.tothemoon.util.TextUtils.trimToNull(settings.addressLine2()));
+    if (settings.city() != null) garage.setCity(com.tothemoon.util.TextUtils.trimToNull(settings.city()));
+    if (settings.county() != null) garage.setCounty(com.tothemoon.util.TextUtils.trimToNull(settings.county()));
+    if (settings.eircode() != null) garage.setEircode(com.tothemoon.util.TextUtils.trimToNull(settings.eircode()));
+    if (settings.latitude() != null) garage.setLatitude(settings.latitude());
+    if (settings.longitude() != null) garage.setLongitude(settings.longitude());
+    require((garage.getLatitude() == null) == (garage.getLongitude() == null), "Coordinates must be paired");
+    if (settings.timezone() != null) {
       try {
-        ZoneId.of(in.timezone());
+        ZoneId.of(settings.timezone());
       } catch (DateTimeException ex) {
         require(false, "Invalid timezone");
       }
-      conflict(booked(g).isEmpty() || e.getTimezone().equals(in.timezone()), "Existing bookings");
-      e.setTimezone(in.timezone());
+      conflict(booked(g).isEmpty() || garage.getTimezone().equals(settings.timezone()), "Existing bookings");
+      garage.setTimezone(settings.timezone());
     }
-    if (fields.contains("currency")) {
-      require(in.currency() != null && in.currency().matches("[A-Z]{3}"), "Currency required");
-      conflict(!jobRepo.existsByGarageId(g) && !quoteRepo.existsByGarageId(g) || e.getCurrency().equals(in.currency()), "Existing prices");
-      e.setCurrency(in.currency());
+    if (settings.currency() != null) {
+      require(settings.currency().matches("[A-Z]{3}"), "Currency required");
+      conflict(!jobRepo.existsByGarageId(g) && !quoteRepo.existsByGarageId(g) || garage.getCurrency().equals(settings.currency()), "Existing prices");
+      garage.setCurrency(settings.currency());
     }
-    if (fields.contains("maxDailyCapacity")) {
-      require(in.maxDailyCapacity() != null && in.maxDailyCapacity() >= 0, "Invalid capacity");
-      e.setMaxDailyCapacity(in.maxDailyCapacity());
+    if (settings.labourRateCents() != null) {
+      require(settings.labourRateCents() >= 0, "Invalid labour rate");
+      garage.setLabourRateCents(settings.labourRateCents());
     }
-    if (fields.contains("leadTimeHours")) {
-      require(in.leadTimeHours() != null && in.leadTimeHours() >= 0, "Invalid lead time");
-      e.setLeadTimeHours(in.leadTimeHours());
+    if (settings.maxDailyCapacity() != null) {
+      require(settings.maxDailyCapacity() >= 0, "Invalid capacity");
+      garage.setMaxDailyCapacity(settings.maxDailyCapacity());
     }
-    if (fields.contains("active")) {
-      require(in.active() != null, "Active required");
-      e.setActive(in.active());
+    if (settings.leadTimeHours() != null) {
+      require(settings.leadTimeHours() >= 0, "Invalid lead time");
+      garage.setLeadTimeHours(settings.leadTimeHours());
     }
-    if (fields.contains("businessHours")) {
-      require(in.businessHours() != null, "Business hours required");
-      List<BusinessHoursDTO> rows = in.businessHours();
+    if (settings.active() != null) {
+      garage.setActive(settings.active());
+    }
+    if (settings.businessHours() != null) {
+      List<BusinessHours> rows = settings.businessHours();
       for (var h : rows) {
         require(h.dayOfWeek() != null && h.dayOfWeek() >= 1 && h.dayOfWeek() <= 7 && h.openTime() != null && h.closeTime() != null && h.openTime().isBefore(h.closeTime()), "Invalid opening interval");
+      }
+      for (var h : rows) {
         require(rows.stream().filter(x -> x.dayOfWeek().equals(h.dayOfWeek()) && x.openTime().isBefore(h.closeTime()) && h.openTime().isBefore(x.closeTime())).count() == 1, "Overlapping hours");
       }
       hoursRepo.deleteAllAndFlush(hours(g));
       for (var h : rows) {
-        GarageBusinessHoursEntity x = new GarageBusinessHoursEntity();
-        x.setGarageId(g);
-        x.setDayOfWeek(h.dayOfWeek());
-        x.setOpenTime(h.openTime());
-        x.setCloseTime(h.closeTime());
-        hoursRepo.saveAndFlush(x);
+        GarageBusinessHoursEntity garageBusinessHours = new GarageBusinessHoursEntity();
+        garageBusinessHours.setGarageId(g);
+        garageBusinessHours.setDayOfWeek(h.dayOfWeek());
+        garageBusinessHours.setOpenTime(h.openTime());
+        garageBusinessHours.setCloseTime(h.closeTime());
+        hoursRepo.save(garageBusinessHours);
       }
     }
+    if (settings.closures() != null) {
+      closureRepo.deleteAllAndFlush(closureRepo.findAllByGarageIdOrderByIdAsc(g));
+      for (var row : settings.closures()) {
+        require(row.startDate() != null && row.endDate() != null && !row.startDate().isAfter(row.endDate()), "Invalid closure dates");
+        var closure = new GarageClosureEntity();
+        closure.setGarageId(g);
+        closure.setStartDate(row.startDate());
+        closure.setEndDate(row.endDate());
+        closure.setReason(row.reason());
+        closureRepo.save(closure);
+      }
+      closureRepo.flush();
+    }
     for (var j : booked(g)) {
-      var a = availability(e, j.getScheduledDate(), false, j.getId());
-      conflict(a.availableBuckets().contains(j.getScheduledBucket()) && a.remainingCapacity() > 0, "Settings conflict with booked job");
+      var a = availability(garage, j.getScheduledDate(), false, j.getId());
+      conflict(a.availableBuckets().contains(j.getScheduledBucket()) && (!capacityReduced || a.remainingCapacity() > 0), "Settings conflict with booked job");
     }
     return settings(g);
   }
 
-  public List<GarageClosureDTO> closures(long g, LocalDate from, LocalDate to) {
-    return closureRepo.findAllByGarageIdOrderByIdAsc(g).stream().filter(c -> (from == null || !c.getEndDate().isBefore(from)) && (to == null || !c.getStartDate().isAfter(to))).map(gm::toClosureDto).toList();
-  }
-
-  public GarageClosureDTO closure(long g, GarageClosureDTO in) {
-    garages.lockOrThrow(g);
-    require(!in.startDate().isAfter(in.endDate()), "Invalid closure dates");
-    conflict(booked(g).stream().noneMatch(j -> !j.getScheduledDate().isBefore(in.startDate()) && !j.getScheduledDate().isAfter(in.endDate())), "Existing bookings in closure");
-    GarageClosureEntity c = new GarageClosureEntity();
-    c.setGarageId(g);
-    c.setStartDate(in.startDate());
-    c.setEndDate(in.endDate());
-    c.setReason(in.reason());
-    return gm.toClosureDto(closureRepo.saveAndFlush(c));
-  }
-
-  public void removeClosure(long g, long id) {
-    garages.lockOrThrow(g);
-    closureRepo.deleteAndFlush(closureRepo.getOrThrow(g, id));
-  }
-
   public List<AvailabilityDTO> availability(long g, LocalDate from, LocalDate to, boolean publicView) {
-    GarageEntity e = publicView ? publicGarage(g) : garages.getOrThrow(g);
+    GarageEntity garage = publicView ? publicGarage(g) : garages.getOrThrow(g);
     require(from != null && to != null && !from.isAfter(to) && java.time.temporal.ChronoUnit.DAYS.between(from, to) < 90, "Invalid range");
-    return from.datesUntil(to.plusDays(1)).map(date -> availability(e, date, true, null)).toList();
+    return from.datesUntil(to.plusDays(1)).map(date -> availability(garage, date, true, null)).toList();
   }
 
-  public AvailabilityDTO availability(GarageEntity e, LocalDate date, boolean lead, Long excluding) {
-    long g = e.getId();
+  public AvailabilityDTO availability(GarageEntity garage, LocalDate date, boolean lead, Long excluding) {
+    long g = garage.getId();
     boolean closed = closureRepo.existsByGarageIdAndStartDateLessThanEqualAndEndDateGreaterThanEqual(g, date, date);
     List<BookingBucket> buckets = new ArrayList<>();
-    ZonedDateTime threshold = ZonedDateTime.now(ZoneId.of(e.getTimezone())).plusHours(lead ? e.getLeadTimeHours() : 0);
-    if (Boolean.TRUE.equals(e.getActive()) && !closed) {
+    ZonedDateTime threshold = ZonedDateTime.now(ZoneId.of(garage.getTimezone())).plusHours(lead ? garage.getLeadTimeHours() : 0);
+    if (Boolean.TRUE.equals(garage.getActive()) && !closed) {
       for (var bucket : List.of(BookingBucket.MORNING, BookingBucket.AFTERNOON)) {
         var start = bucket == BookingBucket.MORNING ? LocalTime.MIN : LocalTime.NOON;
         var end = bucket == BookingBucket.MORNING ? LocalTime.NOON : LocalTime.MAX;
@@ -178,9 +176,9 @@ public class GarageService {
       if (lead && !buckets.contains(BookingBucket.ANYTIME) && hours(g).stream().filter(h -> h.getDayOfWeek() == date.getDayOfWeek().getValue()).anyMatch(h -> date.atTime(h.getCloseTime()).atZone(threshold.getZone()).isAfter(threshold)))
         buckets.add(BookingBucket.ANYTIME);
     }
-    List<JobStage> freeing = List.of(JobStage.CANCELLED, JobStage.NO_SHOW);
+    List<JobStage> freeing = List.of(JobStage.CANCELLED);
     long used = excluding == null ? jobRepo.countCapacityUsed(g, date, freeing) : jobRepo.countCapacityUsedExcluding(g, date, freeing, excluding);
-    int remaining = Math.max(0, e.getMaxDailyCapacity() - (int) used);
+    int remaining = Math.max(0, garage.getMaxDailyCapacity() - (int) used);
     return new AvailabilityDTO(date, remaining > 0 && !buckets.isEmpty(), remaining, buckets);
   }
 

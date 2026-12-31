@@ -1,15 +1,13 @@
 package com.tothemoon.controller;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.tothemoon.config.PatchBody;
 import com.tothemoon.access.*;
 import com.tothemoon.dto.common.PageDTO;
 import com.tothemoon.dto.job.*;
-import com.tothemoon.dto.job.JobDTO.JobItemDTO;
 import com.tothemoon.enums.JobStage;
 import com.tothemoon.service.JobService;
 import jakarta.validation.Valid;
 import org.springframework.http.ResponseEntity;
+import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.*;
 
 import java.time.LocalDate;
@@ -19,12 +17,10 @@ import java.util.List;
 @RequestMapping("/api/v1/garages/{garageId}/jobs")
 public class JobController {
   private final JobService service;
-  private final PatchBody patch;
   private final CurrentUser user;
 
-  public JobController(JobService service, PatchBody patch, CurrentUser user) {
+  public JobController(JobService service, CurrentUser user) {
     this.service = service;
-    this.patch = patch;
     this.user = user;
   }
 
@@ -32,6 +28,19 @@ public class JobController {
   @RequireStaff
   public PageDTO<JobDTO> list(@PathVariable long garageId, @RequestParam(required = false) LocalDate date, @RequestParam(required = false) LocalDate from, @RequestParam(required = false) LocalDate to, @RequestParam(required = false) List<JobStage> stage, @RequestParam(required = false) Long customerId, @RequestParam(required = false) Long vehicleId, @RequestParam(required = false) String search, @RequestParam(defaultValue = "0") int page, @RequestParam(defaultValue = "20") int size) {
     return service.jobs(garageId, date, from, to, stage, customerId, vehicleId, search, page, size);
+  }
+
+  @GetMapping("/lookup")
+  @RequireStaff
+  public JobLookupDTO lookup(@PathVariable long garageId, @RequestParam JobLookupDTO.Field type, @RequestParam String q) {
+    return service.lookup(garageId, type, q);
+  }
+
+  @GetMapping("/board")
+  @RequireStaff
+  public JobBoardDTO board(@PathVariable long garageId, @RequestParam LocalDate date,
+                           @RequestParam(required = false) LocalDate timelineCenter) {
+    return service.board(garageId, date, timelineCenter == null ? date : timelineCenter);
   }
 
   @GetMapping("/{id}")
@@ -49,8 +58,8 @@ public class JobController {
 
   @PatchMapping("/{id}")
   @RequireStaff
-  public JobDTO update(@PathVariable long garageId, @PathVariable long id, @RequestBody JsonNode body) {
-    return service.update(garageId, id, patch.read(body, JobDTO.class), patch.fields(body));
+  public JobDTO update(@PathVariable long garageId, @PathVariable long id, @Valid @RequestBody JobDTO jobDTO) {
+    return service.update(garageId, id, jobDTO);
   }
 
   @PostMapping("/{id}/reschedule")
@@ -65,9 +74,10 @@ public class JobController {
     return service.stage(garageId, id, in, user.name(), user.isAdmin(garageId));
   }
 
-  @PatchMapping("/{id}/items")
-  @RequireStaff
-  public JobDTO items(@PathVariable long garageId, @PathVariable long id, @RequestBody @Valid List<@Valid JobItemDTO> in) {
-    return service.updateItems(garageId, id, in);
+  @DeleteMapping
+  @RequireGarageAdmin
+  @ResponseStatus(HttpStatus.NO_CONTENT)
+  public void delete(@PathVariable long garageId, @RequestParam List<Long> ids) {
+    service.deleteJobs(garageId, ids);
   }
 }

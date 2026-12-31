@@ -1,6 +1,7 @@
 package com.tothemoon.dto.service;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
+import com.fasterxml.jackson.annotation.JsonProperty;
 import com.tothemoon.enums.ItemUnit;
 import com.tothemoon.enums.PricingType;
 import com.tothemoon.enums.ServiceCategory;
@@ -14,12 +15,12 @@ import jakarta.validation.constraints.PositiveOrZero;
  */
 @JsonInclude(JsonInclude.Include.NON_NULL)
 public record ServiceDTO(
-  Long id,
+  @JsonProperty(access = JsonProperty.Access.READ_ONLY) Long id,
   @PositiveOrZero Long defaultPriceCents,
   @NotNull String name,
   String description,
   ServiceCategory category,
-  ServiceOrigin origin,
+  @JsonProperty(access = JsonProperty.Access.READ_ONLY) ServiceOrigin origin,
   @NotNull PricingType pricingType,
   ItemUnit unit,
   @PositiveOrZero Integer defaultVatRateBp,
@@ -27,6 +28,13 @@ public record ServiceDTO(
   Integer sortOrder,
   Boolean active,
   Boolean visibleOnline,
-  Boolean bookableOnline
+  Boolean bookableOnline,
+  @JsonProperty(access = JsonProperty.Access.READ_ONLY) Boolean deleted,
+  @JsonProperty(access = JsonProperty.Access.READ_ONLY) java.time.Instant deletedAt
 ) {
+  /** Read-only catalog data captured when the line was created. */
+  public record ServiceSnapshot(int schemaVersion, java.time.Instant snapshotAt, String name,
+      ServiceCategory category, PricingType pricingType, Integer estimatedMinutes,
+      Long id, String description, ServiceOrigin origin, Long defaultPriceCents, Integer defaultVatRateBp,
+      ItemUnit unit, Integer sortOrder, Boolean active, Boolean visibleOnline, Boolean bookableOnline) {}
 }

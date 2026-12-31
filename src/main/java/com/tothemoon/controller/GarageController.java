@@ -1,14 +1,12 @@
 package com.tothemoon.controller;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.tothemoon.config.PatchBody;
 import com.tothemoon.access.*;
-import com.tothemoon.dto.garage.GarageClosureDTO;
-import com.tothemoon.dto.garage.GarageDTO;
+import com.tothemoon.dto.dashboard.DashboardDTO;
+import com.tothemoon.dto.garage.GarageSettingsDTO;
 import com.tothemoon.dto.portal.AvailabilityDTO;
 import com.tothemoon.service.GarageService;
+import com.tothemoon.service.JobService;
 import jakarta.validation.Valid;
-import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.*;
 
 import java.time.LocalDate;
@@ -18,43 +16,29 @@ import java.util.List;
 @RequestMapping("/api/v1/garages/{garageId}")
 public class GarageController {
   private final GarageService service;
-  private final PatchBody patch;
+  private final JobService jobs;
 
-  public GarageController(GarageService service, PatchBody patch) {
+  public GarageController(GarageService service, JobService jobs) {
     this.service = service;
-    this.patch = patch;
+    this.jobs = jobs;
+  }
+
+  @GetMapping("/dashboard")
+  @RequireStaff
+  public DashboardDTO dashboard(@PathVariable long garageId) {
+    return jobs.dashboard(garageId);
   }
 
   @GetMapping("/settings")
   @RequireGarageAdmin
-  public GarageDTO settings(@PathVariable long garageId) {
+  public GarageSettingsDTO settings(@PathVariable long garageId) {
     return service.settings(garageId);
   }
 
-  @PatchMapping("/settings")
+  @PutMapping("/settings")
   @RequireGarageAdmin
-  public GarageDTO update(@PathVariable long garageId, @RequestBody JsonNode body) {
-    return service.update(garageId, patch.read(body, GarageDTO.class), patch.fields(body));
-  }
-
-  @GetMapping("/closures")
-  @RequireStaff
-  public List<GarageClosureDTO> closures(@PathVariable long garageId, @RequestParam(required = false) LocalDate from, @RequestParam(required = false) LocalDate to) {
-    return service.closures(garageId, from, to);
-  }
-
-  @PostMapping("/closures")
-  @ResponseStatus(HttpStatus.CREATED)
-  @RequireGarageAdmin
-  public GarageClosureDTO createClosure(@PathVariable long garageId, @Valid @RequestBody GarageClosureDTO in) {
-    return service.closure(garageId, in);
-  }
-
-  @DeleteMapping("/closures/{id}")
-  @ResponseStatus(HttpStatus.NO_CONTENT)
-  @RequireGarageAdmin
-  public void deleteClosure(@PathVariable long garageId, @PathVariable long id) {
-    service.removeClosure(garageId, id);
+  public GarageSettingsDTO update(@PathVariable long garageId, @Valid @RequestBody GarageSettingsDTO settings) {
+    return service.update(garageId, settings);
   }
 
   @GetMapping("/availability")
